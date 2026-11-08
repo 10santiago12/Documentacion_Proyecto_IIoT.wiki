@@ -1,0 +1,38 @@
+# 8. Pruebas y KPIs
+
+## 8.1 Estado de validación
+
+| Verificación | Estado |
+|---|---|
+| Compilación del proyecto CODESYS | **Hecho**: 0 errores, 0 advertencias |
+| Importación del mapa Modbus (4 canales, 36 variables) | **Hecho** (se recompila y se reexporta sin errores) |
+| Ejecución en runtime (modo simulación) | **Pendiente**: requiere iniciar sesión en el runtime Control Win |
+| Comunicación Modbus con el ESP32 real | **Pendiente** (firmware por otra persona) |
+| Lectura de IR con el tubo real | **Pendiente** |
+| Ciclo completo con el brazo | **Pendiente** |
+| Exactitud de dosis | **Pendiente** (requiere calibración con balanza externa) |
+
+## 8.2 Plan de pruebas
+
+| ID | Prueba | Resultado esperado |
+|---|---|---|
+| P1 | Simulación: ciclo completo con dosis 2,0 mL | Pasa 0→10→20→…→80→100; resultado NO VERIFICADO |
+| P2 | Simulación: INICIAR sin tubo en estandarte | Rechazo con mensaje, permanece en LISTO |
+| P3 | Simulación: quitar tubo del soporte durante DOSIFICAR | FALLO 8 |
+| P4 | Simulación: falla del brazo | FALLO 5; abort activo |
+| P5 | Simulación: pérdida de comunicación en movimiento | FALLO 1/2 |
+| P6 | PARO en cualquier estado | Estado 910, abort, sin reanudación |
+| P7 | Registrar masa 3 veces | Regresión ajustada (A, B, R²) |
+| P8 | Real: latidos Modbus | `Comm_ESP_OK` y `Comm_Brazo_OK` en verde; fallo al desconectar el ESP32 |
+| P9 | Real: IR con tubo presente/ausente/reflejos | Lectura estable y polaridad correcta |
+| P10 | Real: ciclo completo supervisado | Transiciones según lo diseñado |
+
+## 8.3 KPIs
+
+| KPI | Definición | Meta | Medido |
+|---|---|---|---|
+| Éxito de ciclo | Ciclos completos / iniciados | ≥ 90 % | pendiente |
+| Error de dosis | \|V_medido − V_consigna\| / V_consigna | ≤ 5 % | pendiente |
+| Latencia de orden | Orden → `AcceptedCmd` | < 1 s | pendiente |
+| Detección de fallos | Fallos inyectados detectados / inyectados | 100 % | pendiente |
+| Duración de ciclo | Tiempo de INICIAR a COMPLETO | informativo | pendiente |
