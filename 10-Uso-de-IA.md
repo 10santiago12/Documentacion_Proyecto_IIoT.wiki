@@ -4,26 +4,42 @@ Sección exigida por la Nota-2 del enunciado.
 
 ## 10.1 Qué IA se consultó
 
-**Claude** (Anthropic), mediante la herramienta Claude Code, para: diseñar y generar el programa CODESYS (ST), la configuración Modbus, la visualización, los scripts de construcción y la redacción de esta wiki.
+**Claude** (Anthropic), mediante la herramienta de línea de comandos Claude Code, como apoyo para generar borradores del programa CODESYS (ST), la configuración Modbus, la visualización, los scripts de construcción del proyecto, esta wiki y el artículo.
 
-## 10.2 Instrucciones enviadas
+## 10.2 Cómo guió el equipo el trabajo
 
-Transcripción de las instrucciones principales del equipo:
+El equipo definió el alcance y las decisiones de diseño; la IA produjo borradores a partir de esas instrucciones, y el equipo los revisó y pidió ajustes.
+
+| Decisión o insumo del equipo | Detalle |
+|---|---|
+| Documentos de partida | Enunciado del proyecto, rúbrica de la entrega final, propuesta simplificada brazo + jeringa, documento de estados de control y primer documento del equipo (empresa y proceso) |
+| Plataforma | Toda la lógica, el HMI y el gemelo en **CODESYS** |
+| Comunicaciones | **Modbus TCP** entre CODESYS y el ESP32 de proceso; **MQTT** entre los dos ESP32 |
+| Sensores y pines | IR en los pines 22 y 23; servos del brazo en los pines 13, 27, 25, 33, 32 y 4 |
+| Red | Hotspot del celular (`Celular`) |
+| Alcance | El firmware de los ESP32 lo desarrolla otra persona; el PLC debe quedar listo para conectar y configurar |
+| Documentación | Wiki de GitHub (no dentro de los archivos del repositorio) y artículo IEEE en inglés con las fotos del montaje |
+
+Instrucciones principales, transcritas de la sesión de trabajo:
 
 1. *"basado en los documentos y los archivos quiero que hagas la implementación en codesys […] para la conexión de codesys a la esp quiero que uses modbus, y que la conexión entre las dos esps sea por mqtt. […] quiero que vayas desarrollando la wiki en github […] en el apartado de wiki, no dentro de los archivos ni nada."*
 2. *"todo en el codesys. […] el firmware lo hace otra persona. […] pin 22 y 23 […] hotspot Celular […] deja todo listo y hecho para que si algo conectemos y tu o nosotros configuremos lo que queda."*
+3. *"13 //1. base (giro), 27 // 2. hombro <<A>> (el del cable), 25 //3. codo, 33 // 4. muñeca (inclinación), 32 //5. muñeca (rotación), 4 // 6. pinza."*
+4. *"en inglés […] en el archivo hay una nueva carpeta de fotos para que las uses en el documento."*
 
-> El equipo debe completar este apartado con el enlace de la conversación o las preguntas adicionales que envíe.
+> Si el equipo mantuvo otras conversaciones con herramientas de IA para este proyecto, agregar aquí el enlace o la transcripción de las preguntas.
 
 ## 10.3 Cómo se validó la respuesta
 
 | Resultado de la IA | Validación realizada |
 |---|---|
 | Código ST del PLC | Compilado en CODESYS V3.5 SP22 P3 (0 errores, 0 advertencias) |
-| Configuración Modbus | Importada y reexportada por CODESYS sin errores; los canales y 36 variables quedan mapeados |
-| HMI | Importada y compilada; **la revisión visual y el uso con el runtime los debe hacer el equipo** |
-| Afirmaciones de hardware (IR, brazo) | **No validadas**: se marcaron como supuestos |
+| Configuración Modbus | Importada y reexportada por CODESYS sin errores; los 4 canales y las 36 variables quedan mapeados |
+| HMI | Importada y compilada; la revisión visual y el uso con el runtime los hace el equipo |
+| Referencias bibliográficas | Datos (autores, revista, año, volumen) contrastados con los registros de Crossref de cada DOI |
+| Datos de la empresa y del proceso | Tomados del primer documento del equipo |
+| Afirmaciones sobre el hardware (IR, brazo) | Se mantienen como supuestos hasta probarlas |
 
-## 10.4 Qué debe revisar el equipo
+## 10.4 Qué revisa el equipo
 
-Valores supuestos (diámetro de jeringa, carrera máxima, polaridad de IR, asignación de pines 22/23), la IP del ESP32 y todas las pruebas con hardware. La IA no ejecutó pruebas físicas.
+Valores supuestos (diámetro de jeringa, carrera máxima, polaridad de los IR, correspondencia de los pines 22/23), la IP del ESP32 de proceso y todas las pruebas con hardware. La IA no ejecuta pruebas físicas.

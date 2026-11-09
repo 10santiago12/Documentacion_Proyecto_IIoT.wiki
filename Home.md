@@ -22,5 +22,6 @@ Bienvenido a la wiki del proyecto de **Internet Industrial de las Cosas (IIoT) 2
 | 10 | [Uso de IA en el proyecto](10-Uso-de-IA) | Declaración exigida por el enunciado |
 | 11 | [Anexo: código ST](11-Anexo-Codigo-ST) | Código fuente documentado del PLC |
 | 12 | [Referencias](12-Referencias) | Estándares y fuentes |
+| 13 | [Anexo: montaje y esquemas](13-Anexo-Montaje-y-Esquemas) | Fotos, pines e interconexión |
 
 > **Estado honesto del proyecto:** el programa CODESYS compila sin errores ni advertencias y su lógica está lista para simulación; **todavía no se ha probado con el hardware real** (ESP32, sensores IR y brazo). Cada página indica qué está hecho, qué es una suposición y qué falta validar.
