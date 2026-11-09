@@ -7,7 +7,7 @@
 * **Sin realimentación de posición ni agarre:** el PLC se apoya en lo que informa el brazo y en los IR. Un IR no confirma agarre ni posición.
 * **Paro:** el PARO del HMI es lógico, no es un paro de emergencia. Cortar la potencia puede hacer caer el brazo. El comportamiento físico ante paro no está verificado.
 * **Parámetros supuestos:** diámetro interior de la jeringa (12 mm), carrera máxima (45 mm), posiciones de las estaciones, capacidad del tubo.
-* **Firmware:** el firmware actual del brazo solo acepta seis ángulos por USB; el contrato Modbus/MQTT de este proyecto debe implementarlo otra persona.
+* **Firmware:** el contrato Modbus/MQTT de este proyecto lo implementa el firmware de los dos ESP32 (a cargo de otra persona) y debe probarse con el PLC.
 * **Gemelo:** esquema de estados; no hay modelo 3D sincronizado en CODESYS.
 * **Sin cifrado ni autenticación** en Modbus TCP ni MQTT: solo red local de prueba.
 * **Retención:** las muestras de regresión usan memoria retentiva; no se probó su persistencia.
@@ -16,7 +16,7 @@
 
 1. Probar en el runtime con `Cfg_Sim` y registrar los resultados de P1–P7.
 2. Integrar el firmware y ejecutar P8–P10.
-3. Añadir celda de carga (HX711) o balanza en línea para cerrar el control de dosis.
+3. Añadir un sensor de dosis (por ejemplo, una celda de carga o una balanza en línea) para cerrar el control de dosis.
 4. Diseñar y probar un paro físico seguro.
 5. Conectar la cinemática (MATLAB/HTML) al gemelo.
 6. Publicar telemetría a un dashboard (Node-RED) y exportar el registro a CSV.

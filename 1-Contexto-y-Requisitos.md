@@ -4,7 +4,7 @@
 
 La entrega 2 estudió la dosificación de yodo-131 (Pronuclear): manipulación física del recipiente, medición gravimétrica, enclavamientos, MQTT, gemelo digital, registro e IA. Para el prototipo se representa **una parte del proceso con agua** y un montaje de bajo costo, sin intervenir la empresa y sin material radiactivo.
 
-El brazo (5 GDL + pinza, 7 servos) ya existía; **no hay bomba, motor, válvulas ni celda de carga**. Por eso el brazo cumple dos tareas, nunca a la vez: mover el tubo y **empujar el émbolo** de una jeringa de 10 mL (propuesta simplificada del equipo).
+El banco dispone de un brazo (5 GDL + pinza, 7 servos); **no hay bomba, motor, válvulas ni celda de carga**. Por eso el brazo cumple dos tareas, nunca a la vez: mover el tubo y **empujar el émbolo** de una jeringa de 10 mL (propuesta simplificada del equipo).
 
 ## 1.2 Ciclo del proceso
 
