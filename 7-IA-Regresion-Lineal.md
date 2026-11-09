@@ -2,7 +2,7 @@
 
 ## 7.1 Por qué
 
-Sin celda de carga, el PLC debe convertir la dosis pedida en **carrera del émbolo**. El modelo geométrico ideal es `V = π·d²·x/4`, pero las holguras, el aire y el goteo lo alejan de la realidad. Se aprende la relación real con datos medidos con una **balanza externa**.
+Sin celda de carga, el PLC debe estimar el volumen entregado a partir de la **carrera del émbolo**, que en este banco es el barrido fijo del motor (`Cfg_CarreraMotor_mm`). El modelo geométrico ideal es `V = π·d²·x/4`, pero las holguras, el aire y el goteo lo alejan de la realidad. Se aprende la relación real con datos medidos con una **balanza externa**.
 
 ## 7.2 Modelo
 
@@ -10,7 +10,7 @@ Sin celda de carga, el PLC debe convertir la dosis pedida en **carrera del émbo
 
 * **Sin datos (< 3 muestras):** modelo ideal, `A = π·d²/4/1000`, `B = 0`, con `d = Cfg_DInt_mm`.
 * **Con ≥ 3 muestras:** mínimos cuadrados. Se calculan también R² y RMSE.
-* La carrera de una dosis `V*` es `x = (V* − B)/A`; si `x ≤ 0` o `x > Cfg_CarreraMax_mm`, el ciclo no inicia.
+* La dosis entregada se estima como `V = A·x + B` con la carrera del motor; si `x ≤ 0` o `x > Cfg_CarreraMax_mm`, el ciclo no inicia. Con una carrera fija las muestras de calibración se agrupan y el ajuste puede volver al modelo ideal; variar la carrera requiere cambiar el barrido del motor en el firmware.
 * Si el ajuste da una pendiente absurda (`A ≤ 0,001`), se descarta y se vuelve al modelo ideal.
 * Se guardan hasta 30 muestras (FIFO), retentivas.
 

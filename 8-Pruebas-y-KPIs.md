@@ -17,7 +17,8 @@
 | ID | Prueba | Resultado esperado |
 |---|---|---|
 | P1 | Simulación: ciclo completo con dosis 2,0 mL | Pasa 0→10→20→…→80→100; resultado NO VERIFICADO |
-| P2 | Simulación: INICIAR sin tubo en estandarte | Rechazo con mensaje, permanece en LISTO |
+| P2 | Simulación: INICIAR con el IR del soporte ocupado | Rechazo con mensaje, permanece en LISTO |
+| P2b | Real: tubo en el IR del GPIO 22 | Espera 3 s, el motor hace el barrido y termina; sin tubo, el ESP32 rechaza con fallo 20 |
 | P3 | Simulación: quitar tubo del soporte durante DOSIFICAR | FALLO 8 |
 | P4 | Simulación: falla del brazo | FALLO 5; abort activo |
 | P5 | Simulación: pérdida de comunicación en movimiento | FALLO 1/2 |

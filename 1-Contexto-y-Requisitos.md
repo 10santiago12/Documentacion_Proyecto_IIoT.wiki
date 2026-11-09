@@ -4,14 +4,14 @@
 
 La entrega 2 estudió la dosificación de yodo-131 (Pronuclear): manipulación física del recipiente, medición gravimétrica, enclavamientos, MQTT, gemelo digital, registro e IA. Para el prototipo se representa **una parte del proceso con agua** y un montaje de bajo costo, sin intervenir la empresa y sin material radiactivo.
 
-El banco dispone de un brazo (5 GDL + pinza, 7 servos); **no hay bomba, motor, válvulas ni celda de carga**. Por eso el brazo cumple dos tareas, nunca a la vez: mover el tubo y **empujar el émbolo** de una jeringa de 10 mL (propuesta simplificada del equipo).
+El banco dispone de un brazo (5 GDL + pinza, 7 servos); **no hay bomba, válvulas ni celda de carga**. El brazo mueve el tubo y un **motor (servo)** comandado por el ESP32 de proceso oprime el émbolo de una jeringa de 10 mL.
 
 ## 1.2 Ciclo del proceso
 
 1. Tomar el tubo del **estandarte**.
 2. Llevarlo al **soporte de dosificación** bajo la aguja.
 3. Dejarlo y retirar la pinza.
-4. **Dosificar**: el brazo empuja el émbolo (carrera calculada por el modelo).
+4. **Dosificar**: con el tubo detectado por el IR, el PLC espera 3 s y ordena el motor; el motor oprime el émbolo (barrido 180° → 0°, pausa 0,5 s, 0° → 180°).
 5. Esperar el goteo y verificar.
 6. Recoger el tubo, retirarlo de la aguja y devolverlo al estandarte.
 7. Registrar el ciclo (ID, dosis, resultado, fallos).
@@ -24,9 +24,9 @@ Implementar y validar un gemelo digital funcional (PLC + HMI + comunicaciones + 
 
 | Código | Tipo | Requisito | Estado |
 |---|---|---|---|
-| RF-01 | Funcional | Transportar el recipiente entre estandarte y soporte y devolverlo | Lógica implementada; falta demostración física |
-| RF-02 | Funcional | Dosificar según una consigna | Carrera calculada con regresión; **dosis estimada, no medida** (sin sensor de dosis) |
-| RF-03 | Funcional | Enclavamiento: no empujar el émbolo sin tubo en el soporte | Implementado (IR soporte estable + comunicación + brazo sano) |
+| RF-01 | Funcional | Transportar el recipiente entre estandarte y soporte y devolverlo | Lógica implementada; falta demostración física (el estandarte no tiene sensor: la toma y la devolución se confirman con el aviso de fin del brazo) |
+| RF-02 | Funcional | Dosificar según una consigna | El motor entrega un barrido fijo; **dosis estimada por el modelo, no medida** (sin sensor de dosis) |
+| RF-03 | Funcional | Enclavamiento: no activar el motor sin tubo en el soporte | Implementado (IR del pin 22 estable 3 s + comunicación + brazo sano; el ESP32 lo vuelve a comprobar antes de mover el motor) |
 | RF-04 | Funcional | Comunicación bidireccional (telemetría y actuación) | Contrato Modbus y MQTT definido; firmware a cargo de otra persona |
 | RF-05 | Funcional | Registro de ciclos y eventos | Historial de 20 ciclos y 8 eventos en el PLC |
 | RF-06 | Funcional | Función de IA | Regresión lineal por mínimos cuadrados |

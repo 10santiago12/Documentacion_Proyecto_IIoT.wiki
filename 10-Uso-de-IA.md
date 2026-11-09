@@ -15,7 +15,7 @@ El equipo definió el alcance y las decisiones de diseño; la IA produjo borrado
 | Documentos de partida | Enunciado del proyecto, rúbrica de la entrega final, propuesta simplificada brazo + jeringa, documento de estados de control y primer documento del equipo (empresa y proceso) |
 | Plataforma | Toda la lógica, el HMI y el gemelo en **CODESYS** |
 | Comunicaciones | **Modbus TCP** entre CODESYS y el ESP32 de proceso; **MQTT** entre los dos ESP32 |
-| Sensores y pines | IR en los pines 22 y 23; servos del brazo en los pines 13, 27, 25, 33, 32 y 4 |
+| Sensores y pines | Un IR en el pin 22 (soporte); motor de la jeringa en el pin 18; servos del brazo en los pines 13, 27, 25, 33, 32 y 4 |
 | Red | Hotspot del celular (`Celular`) |
 | Alcance | El firmware de los ESP32 lo desarrolla otra persona; el PLC debe quedar listo para conectar y configurar |
 | Documentación | Wiki de GitHub (no dentro de los archivos del repositorio) y artículo IEEE en inglés con las fotos del montaje |
@@ -42,4 +42,4 @@ Instrucciones principales, transcritas de la sesión de trabajo:
 
 ## 10.4 Qué revisa el equipo
 
-Valores supuestos (diámetro de jeringa, carrera máxima, polaridad de los IR, correspondencia de los pines 22/23), la IP del ESP32 de proceso y todas las pruebas con hardware. La IA no ejecuta pruebas físicas.
+Valores supuestos (diámetro de jeringa, carrera máxima, polaridad de los IR, pin 22 del IR, carrera del motor), la IP del ESP32 de proceso y todas las pruebas con hardware. La IA no ejecuta pruebas físicas.

@@ -14,13 +14,14 @@ flowchart LR
     REG["Registro de ciclos y eventos"]
   end
   subgraph DCE["Device Communication Entity"]
-    ESPP["ESP32 de proceso<br/>Servidor Modbus TCP<br/>+ cliente MQTT<br/>IR GPIO 22 / 23"]
+    ESPP["ESP32 de proceso<br/>Servidor Modbus TCP<br/>+ cliente MQTT<br/>IR GPIO 22 · motor GPIO 18"]
   end
   subgraph OME["Observable Manufacturing Elements"]
     ESPB["ESP32 del brazo<br/>servos"]
     BR["Brazo 5 GDL + pinza"]
     JER["Jeringa 10 mL + tubo"]
-    IR["IR estandarte / soporte"]
+    IR["IR soporte (GPIO 22)"]
+    MOT["Motor servo (GPIO 18)"]
   end
   HMI <--> LOG
   LOG <--> TWIN
@@ -50,12 +51,12 @@ flowchart LR
 | Elemento | Detalle | Estado |
 |---|---|---|
 | PC con CODESYS 3.5 SP22 P3 | Maestro Modbus TCP, lógica, HMI | Disponible |
-| ESP32 de proceso | Servidor Modbus TCP, IR en **GPIO 22 (estandarte)** y **GPIO 23 (soporte)** | Firmware por otra persona |
+| ESP32 de proceso | Servidor Modbus TCP, **un IR en el soporte (GPIO 22)** y el **motor de la jeringa (servo, GPIO 18)** | Firmware por otra persona |
 | ESP32 del brazo | Servos (7), recibe órdenes por MQTT | Firmware por otra persona |
 | Sensores IR | FC-51 (activo en LOW en el proyecto de mandarinas) — verificar polaridad | Por probar |
 | Red | Hotspot del celular, SSID `Celular` | Disponible |
 
-> La asignación GPIO 22 = estandarte y GPIO 23 = soporte es una **suposición** del orden indicado; se puede invertir sin tocar el PLC con `Cfg_IR_Est_Inv`/`Cfg_IR_Sop_Inv` o intercambiando los bits en el firmware.
+> Solo hay un sensor IR (soporte, GPIO 22). Si el módulo es activo en LOW, el firmware lo normaliza (`IR_ACTIVE_LOW`) o se invierte con `Cfg_IR_Sop_Inv`. Un IR en el estandarte es opcional (`Cfg_UsaIREstandarte`).
 
 ## 2.4 Reparto de responsabilidades
 

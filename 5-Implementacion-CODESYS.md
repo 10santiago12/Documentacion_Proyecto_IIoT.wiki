@@ -34,11 +34,14 @@ Orden de ejecución por ciclo: `HmiAjustes → Sim → ComIn → Estados → Com
 |---|---|---|
 | `Cfg_DInt_mm` | 12,0 | Diámetro interior de la jeringa — **supuesto, medir** |
 | `Cfg_CarreraMax_mm` | 45,0 | Tope de carrera del émbolo — **supuesto** |
+| `Cfg_CarreraMotor_mm` | 45,0 | Carrera del émbolo en el barrido fijo del motor — **supuesto, medir** |
+| `Cfg_T_PreMotor` | 3 s | Espera con el tubo detectado antes de activar el motor |
+| `Cfg_UsaIREstandarte` | FALSE | TRUE solo si se instala un IR en el estandarte |
 | `Cfg_Dmin_ml` / `Cfg_Dmax_ml` | 0,5 / 5,0 | Rango de dosis |
 | `Cfg_Tol_pct` | 5,0 | Tolerancia de dosis |
 | `Cfg_T_Comm` | 3 s | Timeout de latidos |
 | `Cfg_T_Goteo` | 5 s | Espera de goteo |
-| `Cfg_IR_Est_Inv` / `Cfg_IR_Sop_Inv` | FALSE | Invertir si los IR son activos en LOW y el firmware no los normaliza |
+| `Cfg_IR_Sop_Inv` | FALSE | Invertir si el IR es activo en LOW y el firmware no lo normaliza |
 | `Cfg_ConfirmaOperador` | FALSE | Exigir confirmación manual de agarre y posición |
 | `Cfg_MasaManualObligatoria` | FALSE | VERIFICAR espera la masa de la balanza |
 | `Cfg_VigilarIRDosis` | TRUE | Fallo si el IR del soporte pierde el tubo durante la dosis (puede dar falsos fallos si el brazo tapa el sensor) |

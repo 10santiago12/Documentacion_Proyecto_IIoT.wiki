@@ -4,7 +4,7 @@ Bienvenido a la wiki del proyecto de **Internet Industrial de las Cosas (IIoT) 2
 
 ## Arquitectura en una línea
 
-`CODESYS (PC: lógica + HMI + gemelo)` —**Modbus TCP**→ `ESP32 de proceso (IR 22/23)` —**MQTT**→ `ESP32 del brazo (servos)`
+`CODESYS (PC: lógica + HMI + gemelo)` —**Modbus TCP**→ `ESP32 de proceso (IR 22 + motor 18)` —**MQTT**→ `ESP32 del brazo (servos)`
 
 ## Índice
 

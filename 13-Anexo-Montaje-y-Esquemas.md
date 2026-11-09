@@ -22,8 +22,8 @@
 | ESP32 del brazo | Servo 4 | 33 | Muñeca (inclinación) |
 | ESP32 del brazo | Servo 5 | 32 | Muñeca (rotación) |
 | ESP32 del brazo | Servo 6 | 4 | Pinza |
-| ESP32 de proceso | IR 1 | 22 | Presencia en el estandarte |
-| ESP32 de proceso | IR 2 | 23 | Presencia en el soporte de dosificación |
+| ESP32 de proceso | IR | 22 | Presencia del tubo en el soporte de dosificación |
+| ESP32 de proceso | Motor (servo) | 18 | Oprime el émbolo de la jeringa |
 
 Alimentación de los servos: fuente externa regulada de 5,5 V / 5 A con tierra común con el ESP32 del brazo.
 
@@ -32,7 +32,7 @@ Alimentación de los servos: fuente externa regulada de 5,5 V / 5 A con tierra c
 ```mermaid
 flowchart LR
   PC["PC<br/>CODESYS Control Win<br/>maestro Modbus TCP"] -- WiFi --> AP["Punto de acceso (hotspot Celular)<br/>+ broker MQTT"]
-  AP -- WiFi --> EP["ESP32 de proceso<br/>GPIO22 ← IR estandarte<br/>GPIO23 ← IR soporte"]
+  AP -- WiFi --> EP["ESP32 de proceso<br/>GPIO22 ← IR soporte<br/>GPIO18 → motor de la jeringa"]
   AP -- WiFi --> EB["ESP32 del brazo<br/>GPIO 13, 27, 25, 33, 32, 4"]
   EB -- "señales PWM" --> SV["6 líneas de señal a los servos"]
   PS["Fuente externa 5,5 V / 5 A<br/>GND común"] -- potencia --> SV

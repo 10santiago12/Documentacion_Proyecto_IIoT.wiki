@@ -109,6 +109,7 @@ VAR_GLOBAL
     Cfg_Sim                 : BOOL := FALSE;   // TRUE = ESP32 y brazo SIMULADOS dentro del PLC (sin hardware)
     Cfg_SimAutoIR           : BOOL := TRUE;    // en simulacion: el tubo "se mueve" solo segun las acciones
     // --- Sensores IR (el ESP32 ya entrega 1 = hay tubo; invertir aqui si hiciera falta) ---
+    Cfg_UsaIREstandarte     : BOOL := FALSE;   // TRUE solo si se instala un IR en el estandarte
     Cfg_IR_Est_Inv          : BOOL := FALSE;
     Cfg_IR_Sop_Inv          : BOOL := FALSE;
     // --- Politicas ---
@@ -122,6 +123,7 @@ VAR_GLOBAL
     Cfg_T_Aceptar           : TIME := T#3S;    // el brazo debe aceptar la orden en este tiempo
     Cfg_T_Accion            : TIME := T#60S;   // tiempo maximo de una accion del brazo
     Cfg_T_VerifIR           : TIME := T#4S;    // tiempo para ver el cambio esperado en un IR
+    Cfg_T_PreMotor          : TIME := T#3S;    // espera con el tubo detectado antes de activar el motor
     Cfg_T_Goteo             : TIME := T#5S;    // espera de goteo antes de verificar
     Cfg_T_Confirma          : TIME := T#60S;   // tiempo maximo para confirmacion del operador
     Cfg_ValidDs             : UINT := 150;     // validez de una orden en decimas de segundo (15 s)
@@ -130,6 +132,7 @@ VAR_GLOBAL
     Cfg_Dmax_ml             : REAL := 5.0;
     Cfg_DInt_mm             : REAL := 12.0;    // diametro interior jeringa (SUPUESTO, medir)
     Cfg_CarreraMax_mm       : REAL := 45.0;    // tope de carrera del embolo
+    Cfg_CarreraMotor_mm     : REAL := 45.0;    // carrera del embolo en el barrido fijo del motor (SUPUESTO, medir)
     Cfg_Densidad_gml        : REAL := 0.998;   // agua ~20 C
     Cfg_Tol_pct             : REAL := 5.0;     // tolerancia de dosis
     // --- Simulacion ---
@@ -238,6 +241,7 @@ VAR_GLOBAL
     Twin_PosEst       : BOOL;
     Twin_PosSop       : BOOL;
     // --- lamparas del HMI ---
+    Lamp_Motor        : BOOL;   // motor de la jeringa activo
     Lamp_Run          : BOOL;   // ciclo en movimiento
     Lamp_Listo        : BOOL;
     Lamp_Fallo        : BOOL;
@@ -622,7 +626,7 @@ END_VAR
 IF Cfg_Sim THEN
     Ent := SimEnt;
 ELSE
-    Ent.IR_Est      := Mb_IR_Estandarte;
+    Ent.IR_Est      := FALSE;   // no hay sensor en el estandarte
     Ent.IR_Sop      := Mb_IR_Soporte;
     Ent.Online      := Mb_Brazo_Online;
     Ent.Busy        := Mb_Brazo_Busy;
@@ -670,6 +674,7 @@ VAR
     sMotivo   : STRING(80);
     tInit     : TON;
     tVerif    : TON;
+    tPreMotor : TON;
     tGoteo    : TON;
     rtInicio  : R_TRIG;
     rtParo    : R_TRIG;
@@ -783,10 +788,7 @@ ST_LISTO:
     END_IF
     IF rtInicio.Q THEN
         sMotivo := '';
-        rCarrera := 0.0;
-        IF Reg_A > 0.0001 THEN
-            rCarrera := (Hmi_Dosis_ml - Reg_B) / Reg_A;
-        END_IF
+        rCarrera := Cfg_CarreraMotor_mm;   // el motor hace un barrido fijo (180 a 0 grados y regreso)
         IF NOT Comm_OK THEN
             sMotivo := 'sin comunicacion';
         ELSIF Ent.Fault OR Ent.Busy THEN
@@ -795,7 +797,7 @@ ST_LISTO:
             sMotivo := 'dosis fuera de rango';
         ELSIF (rCarrera <= 0.0) OR (rCarrera > Cfg_CarreraMax_mm) THEN
             sMotivo := 'carrera calculada fuera de limites';
-        ELSIF NOT IR_Est_Pres THEN
+        ELSIF Cfg_UsaIREstandarte AND NOT IR_Est_Pres THEN
             sMotivo := 'IR estandarte no detecta tubo';
         ELSIF NOT IR_Sop_Aus THEN
             sMotivo := 'IR soporte ocupado';
@@ -838,7 +840,7 @@ ST_TOMAR_TUBO:
     ELSIF Cmd_Done THEN
         sMsg := 'Verificando agarre: el IR del estandarte debe quedar libre';
         tVerif(IN := TRUE, PT := SEL(Cfg_ConfirmaOperador, Cfg_T_VerifIR, Cfg_T_Confirma));
-        IF IR_Est_Aus AND bConfOK THEN
+        IF (IR_Est_Aus OR NOT Cfg_UsaIREstandarte) AND bConfOK THEN
             tVerif(IN := FALSE);
             eEstado := ST_LLEVAR_A_SOPORTE;
         ELSIF tVerif.Q THEN
@@ -909,7 +911,8 @@ ST_DEJAR_TUBO:
 ST_DOSIFICAR:
     IF bEntrada THEN
         bIssued := FALSE;
-        sMsg := 'Dosificando (empuje del embolo)';
+        tPreMotor(IN := FALSE);
+        sMsg := 'Tubo alineado: esperando antes de activar el motor';
         Progreso_pct := 55.0;
     END_IF
     IF NOT bIssued THEN
@@ -924,12 +927,18 @@ ST_DOSIFICAR:
             Fallo_Cod := 2;
             eEstado := ST_FALLO;
         ELSE
-            Cmd_Accion := ACC_DOSIFICAR;
-            Cmd_Carrera_mm := Carrera_mm;
-            Cmd_Dosis_ml := Dosis_Set_ml;
-            Cmd_Done := FALSE;
-            Cmd_Request := TRUE;
-            bIssued := TRUE;
+            // el IR (pin 22) detecta el tubo: se espera Cfg_T_PreMotor (3 s) y se activa el motor
+            tPreMotor(IN := TRUE, PT := Cfg_T_PreMotor);
+            IF tPreMotor.Q THEN
+                tPreMotor(IN := FALSE);
+                Cmd_Accion := ACC_DOSIFICAR;
+                Cmd_Carrera_mm := Carrera_mm;
+                Cmd_Dosis_ml := Dosis_Set_ml;
+                Cmd_Done := FALSE;
+                Cmd_Request := TRUE;
+                bIssued := TRUE;
+                sMsg := 'Dosificando: el motor oprime la jeringa';
+            END_IF
         END_IF
     ELSIF Cmd_Done THEN
         DosisEst_ml := Reg_A * Carrera_mm + Reg_B;
@@ -1001,7 +1010,7 @@ ST_DEVOLVER:
     ELSIF Cmd_Done THEN
         sMsg := 'Verificando: el IR del estandarte debe detectar el tubo';
         tVerif(IN := TRUE, PT := Cfg_T_VerifIR);
-        IF IR_Est_Pres THEN
+        IF IR_Est_Pres OR NOT Cfg_UsaIREstandarte THEN
             tVerif(IN := FALSE);
             eEstado := ST_COMPLETO;
         ELSIF tVerif.Q THEN
@@ -1195,7 +1204,7 @@ IF NOT Comm_Brazo_OK THEN Alarm_Word := Alarm_Word OR 16#0002; END_IF
 IF eEstado = ST_FALLO THEN Alarm_Word := Alarm_Word OR 16#0004; END_IF
 IF eEstado = ST_PARO THEN Alarm_Word := Alarm_Word OR 16#0008; END_IF
 IF eResultado = RES_NO_VERIFICADO THEN Alarm_Word := Alarm_Word OR 16#0010; END_IF
-IF Ent.IR_Est AND Ent.IR_Sop THEN Alarm_Word := Alarm_Word OR 16#0020; END_IF   // dos tubos detectados a la vez
+IF Cfg_UsaIREstandarte AND Ent.IR_Est AND Ent.IR_Sop THEN Alarm_Word := Alarm_Word OR 16#0020; END_IF   // dos tubos detectados a la vez
 IF Ent.Fault THEN Alarm_Word := Alarm_Word OR 16#0040; END_IF
 
 // telemetria para MQTT
@@ -1257,6 +1266,7 @@ Twin_PosSop  := (Twin_Pos = 2);
 
 Lamp_Run    := (eEstado = ST_TOMAR_TUBO) OR (eEstado = ST_LLEVAR_A_SOPORTE) OR (eEstado = ST_DEJAR_TUBO)
             OR (eEstado = ST_DOSIFICAR) OR (eEstado = ST_VERIFICAR) OR (eEstado = ST_RECOGER) OR (eEstado = ST_DEVOLVER);
+Lamp_Motor  := (eEstado = ST_DOSIFICAR) AND Cmd_Busy;
 Lamp_Listo  := (eEstado = ST_LISTO);
 Lamp_Fallo  := (eEstado = ST_FALLO);
 Lamp_Paro   := (eEstado = ST_PARO);
