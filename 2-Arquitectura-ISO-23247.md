@@ -50,11 +50,11 @@ flowchart LR
 
 | Elemento | Detalle | Estado |
 |---|---|---|
-| PC con CODESYS 3.5 SP22 P3 | Maestro Modbus TCP, lógica, HMI | Disponible |
-| ESP32 de proceso | Servidor Modbus TCP, **un IR en el soporte (GPIO 22)** y el **motor de la jeringa (servo, GPIO 18)** | Firmware incluido (página 14) |
-| ESP32 del brazo | Servos (7 señales para 6 consignas), recibe órdenes por MQTT | Firmware prototipo (página 15) |
-| Sensores IR | FC-51 (activo en LOW en el proyecto de mandarinas) — verificar polaridad | Por probar |
-| Red | Hotspot del celular, SSID `Celular` | Disponible |
+| PC con CODESYS 3.5 SP22 P3 | Maestro Modbus TCP, lógica, HMI y broker Mosquitto | En operación |
+| ESP32 de proceso | Servidor Modbus TCP, **un IR en el soporte (GPIO 22)** y el **motor de la jeringa (servo, GPIO 18)** | En operación (firmware en la página 14) |
+| ESP32 del brazo | Servos (7 señales para 6 consignas), recibe órdenes por MQTT | En operación (firmware en la página 15) |
+| Sensores IR | FC-51, activo en LOW; el firmware normaliza la polaridad | Probado con el tubo real; falta caracterizar reflejos y oclusión por el brazo |
+| Red | Hotspot del celular (red de 2,4 GHz); PC, ESP32 de proceso y ESP32 del brazo en la misma red | En operación |
 
 > Solo hay un sensor IR (soporte, GPIO 22). Si el módulo es activo en LOW, el firmware lo normaliza (`IR_ACTIVE_LOW`) o se invierte con `Cfg_IR_Sop_Inv`. Un IR en el estandarte es opcional (`Cfg_UsaIREstandarte`).
 
@@ -64,4 +64,4 @@ flowchart LR
 |---|---|
 | Secuencia, enclavamientos, fallos, regresión, HMI | **CODESYS** (este repositorio) |
 | Servidor Modbus, lectura de IR, motor de la jeringa, puente Modbus↔MQTT | Firmware del ESP32 de proceso (página 14) |
-| Control de servos del brazo, cinemática, ejecución de acciones | Firmware del ESP32 del brazo (desarrollado por otra persona del equipo) |
+| Control de servos del brazo, cinemática, ejecución de acciones | Firmware del ESP32 del brazo (página 15) |

@@ -34,8 +34,8 @@ stateDiagram-v2
 | 10 | LISTO | Espera INICIAR | INICIAR válido: comunicación, brazo libre, **brazo habilitado y en la fase 1**, dosis en rango, IR soporte libre |
 | 20 | TOMAR_TUBO | Orden 1 (fase 1 del brazo) | El brazo informa fin de acción (o confirmación del operador) |
 | 30 | LLEVAR_A_SOPORTE | Orden 2 (fase 2: tubo bajo la jeringa) | El brazo informa fin (y confirmación de alineación si está activada) |
-| 40 | ALINEAR_TUBO | Sin orden: el brazo sostiene el tubo | El IR del soporte detecta el tubo estable (≤ 8 s) |
-| 50 | DOSIFICAR | Con el tubo detectado **espera 3 s** (`Cfg_T_PreMotor`) y ordena 5 al motor local | Motor terminó el barrido; dosis **estimada** por el modelo |
+| 40 | ALINEAR_TUBO | Sin orden: el brazo sostiene el tubo | El IR del soporte detecta el tubo estable (≤ 8 s, `Cfg_T_VerifIR`) |
+| 50 | DOSIFICAR | Con el tubo detectado **espera 8 s** (`Cfg_T_PreMotor`) y ordena 5 al motor local | Motor terminó el barrido; dosis **estimada** por el modelo |
 | 60 | VERIFICAR | Espera de goteo (5 s); masa manual opcional/obligatoria | Goteo cumplido |
 | 70 | CONFIRMAR_DOSIS | Orden 4: confirma al brazo que terminó la dosificación (no se mueve) | El brazo acepta y confirma |
 | 80 | LLEVAR_A_SALIDA | Orden 3 (fase 3: segundo soporte, pinza a 101°) | El brazo informa fin **y** el IR del soporte queda libre |
@@ -66,8 +66,9 @@ stateDiagram-v2
 ## Principios de seguridad lógica
 
 * Una orden por estado, con ID único; la respuesta debe corresponder al ID vigente.
+* **Pausa de asentamiento:** el brazo informa el fin de una orden al terminar de interpolar sus consignas, no cuando el movimiento físico se estabiliza. Con el banco real el motor bajó antes de que el brazo terminara de acomodar el tubo, así que el PLC espera `Cfg_T_Asent` (4 s) después de cada orden de movimiento y `Cfg_T_PreMotor` (8 s) antes de ordenar el motor. La orden 4 no mueve el brazo y no lleva pausa.
 * Ningún avance automático tras fallo, paro o reinicio del controlador.
 * Los IR se filtran 500 ms antes de usarse.
 * Secuencia de órdenes **1 → 2 → 5 (motor local) → 4 → 3**; el PLC manda y el brazo solo valida con `next_action`.
 * Tras la fase 3 el ciclo termina: el brazo pasa a `COMPLETE` y exige rearme local antes del siguiente ciclo.
-* **El PARO del HMI no es un paro de emergencia.** Cortar la potencia puede hacer caer el brazo; el circuito físico de paro está **pendiente de diseño y prueba**.
+* **El PARO del HMI no es un paro de emergencia.** Detiene la secuencia y congela las consignas del brazo; no corta la potencia, que puede hacer caer el brazo. El circuito físico de paro no está implementado.

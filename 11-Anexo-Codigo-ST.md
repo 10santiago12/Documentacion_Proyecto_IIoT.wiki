@@ -123,16 +123,17 @@ VAR_GLOBAL
     Cfg_T_Aceptar           : TIME := T#3S;    // el brazo debe aceptar la orden en este tiempo
     Cfg_T_Accion            : TIME := T#60S;   // tiempo maximo de una accion del brazo
     Cfg_T_VerifIR           : TIME := T#8S;    // tiempo para ver el cambio esperado en un IR
-    Cfg_T_PreMotor          : TIME := T#3S;    // espera con el tubo detectado antes de activar el motor
+    Cfg_T_PreMotor          : TIME := T#8S;    // espera con el tubo detectado antes de activar el motor
+    Cfg_T_Asent             : TIME := T#4S;    // pausa tras cada orden de movimiento del brazo (el brazo da "hecho" al terminar de interpolar, no al asentarse)
     Cfg_T_Goteo             : TIME := T#5S;    // espera de goteo antes de verificar
     Cfg_T_Confirma          : TIME := T#60S;   // tiempo maximo para confirmacion del operador
     Cfg_ValidDs             : UINT := 150;     // validez de una orden en decimas de segundo (15 s)
     // --- Dosis ---
     Cfg_Dmin_ml             : REAL := 0.5;
     Cfg_Dmax_ml             : REAL := 5.0;
-    Cfg_DInt_mm             : REAL := 12.0;    // diametro interior jeringa (SUPUESTO, medir)
+    Cfg_DInt_mm             : REAL := 12.0;    // diametro interior jeringa (valor de diseno, medir)
     Cfg_CarreraMax_mm       : REAL := 45.0;    // tope de carrera del embolo
-    Cfg_CarreraMotor_mm     : REAL := 45.0;    // carrera del embolo en el barrido fijo del motor (SUPUESTO, medir)
+    Cfg_CarreraMotor_mm     : REAL := 45.0;    // carrera del embolo en el barrido fijo del motor (valor de diseno, medir)
     Cfg_Densidad_gml        : REAL := 0.998;   // agua ~20 C
     Cfg_Tol_pct             : REAL := 5.0;     // tolerancia de dosis
     // --- Simulacion ---
@@ -1216,6 +1217,7 @@ VAR
     tPrep  : TON;
     tAcc   : TON;
     tAct   : TON;
+    tAsent : TON;
 END_VAR
 // ----- implementación -----
 // nuevo ciclo: los IDs vuelven a empezar (el brazo reinicia su ultimo ID al habilitarse en local)
@@ -1230,6 +1232,7 @@ IF Proc_Abortar THEN
     tPrep(IN := FALSE);
     tAcc(IN := FALSE);
     tAct(IN := FALSE);
+    tAsent(IN := FALSE);
     Mb_Cmd_Nuevo := FALSE;
     Mb_Cmd_Abort := TRUE;
     Cmd_Busy := FALSE;
@@ -1289,12 +1292,24 @@ CASE nEst OF
             nEst := 0;
         ELSIF (Ent.DoneCmd = Mb_Cmd_Id) AND NOT Ent.Busy THEN
             tAct(IN := FALSE);
-            Cmd_Done := TRUE;
-            Cmd_Busy := FALSE;
-            nEst := 0;
+            nEst := 40;
         ELSIF tAct.Q THEN
             tAct(IN := FALSE);
             Cmd_Error := 4;
+            Cmd_Busy := FALSE;
+            nEst := 0;
+        END_IF
+
+    40: // pausa de asentamiento tras el movimiento (la orden de confirmacion no mueve el brazo)
+        tAsent(IN := TRUE, PT := SEL(Cmd_Accion = ACC_CONFIRMA, Cfg_T_Asent, T#0S));
+        IF Ent.Fault THEN
+            tAsent(IN := FALSE);
+            Cmd_Error := 5;
+            Cmd_Busy := FALSE;
+            nEst := 0;
+        ELSIF tAsent.Q THEN
+            tAsent(IN := FALSE);
+            Cmd_Done := TRUE;
             Cmd_Busy := FALSE;
             nEst := 0;
         END_IF

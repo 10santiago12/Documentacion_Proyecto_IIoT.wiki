@@ -4,7 +4,7 @@
 
 La entrega 2 estudió la dosificación de yodo-131 (Pronuclear): manipulación física del recipiente, medición gravimétrica, enclavamientos, MQTT, gemelo digital, registro e IA. Para el prototipo se representa **una parte del proceso con agua** y un montaje de bajo costo, sin intervenir la empresa y sin material radiactivo.
 
-El banco dispone de un brazo (5 GDL + pinza, 7 servos); **no hay bomba, válvulas ni celda de carga**. El brazo mueve el tubo y un **motor (servo)** comandado por el ESP32 de proceso oprime el émbolo de una jeringa de 10 mL.
+El banco dispone de un brazo de 5 GDL con pinza (7 servos) construido y programado por el equipo; **no hay bomba, válvulas ni celda de carga**. El brazo mueve el tubo y un **motor (servo)** comandado por el ESP32 de proceso oprime el émbolo de una jeringa de 10 mL.
 
 ## 1.2 Ciclo del proceso
 
@@ -24,13 +24,13 @@ Implementar y validar un gemelo digital funcional (PLC + HMI + comunicaciones + 
 
 | Código | Tipo | Requisito | Estado |
 |---|---|---|---|
-| RF-01 | Funcional | Transportar el recipiente a la toma, bajo la jeringa y al segundo soporte | Lógica implementada; falta demostración física (solo hay un IR, bajo la jeringa: el resto de fases se confirma con el aviso de fin del brazo) |
+| RF-01 | Funcional | Transportar el recipiente a la toma, bajo la jeringa y al segundo soporte | Fases 1 y 2 y la dosificación demostradas con el banco real; la fase 3 se ejecuta igual pero su tiempo aún no se midió (solo hay un IR, bajo la jeringa: el resto de fases se confirma con el aviso de fin del brazo) |
 | RF-02 | Funcional | Dosificar según una consigna | El motor entrega un barrido fijo; **dosis estimada por el modelo, no medida** (sin sensor de dosis) |
-| RF-03 | Funcional | Enclavamiento: no activar el motor sin tubo en el soporte | Implementado (IR del pin 22 estable 3 s + comunicación + brazo sano; el ESP32 lo vuelve a comprobar antes de mover el motor) |
-| RF-04 | Funcional | Comunicación bidireccional (telemetría y actuación) | Contrato Modbus y MQTT definido; firmware del ESP32 de proceso incluido (página 14); el del brazo lo desarrolla otra persona |
+| RF-03 | Funcional | Enclavamiento: no activar el motor sin tubo en el soporte | Implementado y probado: el IR del pin 22 debe ver el tubo, hay una espera previa al motor (`Cfg_T_PreMotor`), comunicación y brazo sanos; el ESP32 lo vuelve a comprobar antes de mover el motor (fallo 20 si no hay tubo) |
+| RF-04 | Funcional | Comunicación bidireccional (telemetría y actuación) | Implementado y probado con el banco real: Modbus TCP (PC ↔ ESP32 de proceso) y MQTT (ESP32 de proceso ↔ ESP32 del brazo); firmware de ambos en las páginas 14 y 15 |
 | RF-05 | Funcional | Registro de ciclos y eventos | Historial de 20 ciclos y 8 eventos en el PLC |
 | RF-06 | Funcional | Función de IA | Regresión lineal por mínimos cuadrados |
-| RNF-01 | No funcional | Fallo de comunicación o respuesta inesperada detiene la secuencia | Implementado (latidos, timeouts, IDs) |
+| RNF-01 | No funcional | Fallo de comunicación o respuesta inesperada detiene la secuencia | Implementado; el abort por latido congelado del PLC se observó con el banco real |
 | RNF-02 | No funcional | Sin reanudación automática tras fallo | Implementado (REARMAR deliberado) |
 | RNF-03 | No funcional | Hardware de prototipado rápido (ESP32, IR FC-51) | Cumple |
 

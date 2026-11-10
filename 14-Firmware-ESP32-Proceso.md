@@ -21,16 +21,16 @@ Archivo: `firmware/esp32_proceso/esp32_proceso.ino` (Arduino IDE, placa *ESP32 D
 | Acción 5 (DOSIFICAR) | La ejecuta este ESP32: 180° → 0°, pausa de 500 ms, 0° → 180°, un grado cada 15 ms, sin bloquear Modbus |
 | Enclavamiento | El motor solo arranca si el IR detecta el tubo en ese instante; si no, fallo 20 en `FaultCode` |
 | Vigilante | Si el latido del PLC se congela 5 s con una acción en curso, aborta; un `Abort` del PLC detiene el motor |
-| Brazo | `ARM_EMULATOR 1` emula al brazo en este ESP32 (3 s por acción, con la misma lógica de `ready` y `next_action`); con `0` reenvía las órdenes por MQTT |
+| Brazo | `ARM_EMULATOR 0` (modo de operación real) reenvía las órdenes por MQTT al brazo; con `1` este ESP32 emula al brazo (3 s por acción) para probar sin él |
 | Pasarela MQTT | Lee `ready`, `next_action` y `token` del estado del brazo, publica el latido `{"token":N}` cada 500 ms y solo reenvía una orden con estado reciente, `ready = 1`, `busy = 0`, `fault = 0` y `action = next_action`; si no, fallo 21 |
-| `online` | Es falso hasta recibir un mensaje real del brazo y vuelve a falso si pasan más de 3 s sin estado |
+| `online` | Es falso hasta recibir un mensaje real del brazo y vuelve a falso si pasan más de 3 s sin estado; la edad del último mensaje se calcula con signo (`armAgeMs`) porque el mensaje se recibe dentro de la misma vuelta del bucle |
 | Reconexión | La reconexión del WiFi la hace la propia placa; el monitor serie muestra `Connected to WiFi!` y la IP |
 
 El movimiento del motor es el del sketch original (`motor.ino`), que se conserva en `firmware/motor_original/`.
 
 ## 14.3 Diagnóstico
 
-Cada 3 s el monitor serie (115200) imprime el estado y, para depurar la comunicación con CODESYS: conexiones y desconexiones de clientes Modbus, tramas recibidas, peticiones por función (FC2 y FC15) y la última escritura. En `firmware/` hay tres utilidades: `modbus_falso.py` (servidor Modbus que imita al ESP32 y al brazo para probar CODESYS sin placa), `test_modbus.py` (cliente de prueba que lee el estado y envía una orden completa, por ejemplo `python test_modbus.py <IP> --orden 5`) y `leer_serial.py`.
+Cada 3 s el monitor serie (115200) imprime el estado y, para depurar la comunicación con CODESYS: conexiones y desconexiones de clientes Modbus, tramas recibidas, peticiones por función (FC2 y FC15) y la última escritura. En `firmware/` hay utilidades de prueba: `test_modbus.py` (cliente que lee el estado y envía una orden completa, por ejemplo `python test_modbus.py <IP> --orden 5`), `modbus_falso.py` (servidor Modbus que imita al ESP32 y al brazo para probar CODESYS sin placa) y `leer_serial.py`. Para seguir el ciclo completo, `mosquitto_sub -h <IP_PC> -t "iiot/#" -v` muestra las órdenes, el estado del brazo, el latido y los abort con su hora.
 
 ## 14.4 Código fuente
 
@@ -91,7 +91,7 @@ Cada 3 s el monitor serie (115200) imprime el estado y, para depurar la comunica
 #define WIFI_PASSWORD    "<CLAVE>"
 
 #define MOTOR_ENABLED    1            // 0 = no activar el servo (para aislar problemas de WiFi/alimentacion)
-#define ARM_EMULATOR     1           // 1 = emular el brazo aqui; 0 = brazo real por MQTT
+#define ARM_EMULATOR     0           // 1 = emular el brazo aqui; 0 = brazo real por MQTT
 #define EMU_ACTION_MS    3000UL       // duracion de cada accion emulada
 
 #define MQTT_HOST        "172.20.10.3"     // IP del broker Mosquitto (el PC). Ajustar a la IP real del broker.
@@ -296,6 +296,10 @@ void motorTask() {
   }
 }
 
+// edad del ultimo mensaje del brazo; con signo porque lastArmMsg puede ser unos ms posterior a "now"
+// (se actualiza dentro de mqtt.loop(), despues de tomar now al inicio de la vuelta)
+long armAgeMs(unsigned long now) { return (long)(now - lastArmMsg); }
+
 void publishAbort(bool reset) {
   if (!mqtt.connected()) return;
   mqtt.publish(T_ABORT, reset ? "{\"reset\":1}" : "{\"abort\":1}");
@@ -386,7 +390,7 @@ void handleNewOrder() {
     emuStart = now;
   }
 #else
-  bool fresh = armStatusSeen && (now - lastArmMsg) < ARM_STATUS_MAX_AGE_MS;
+  bool fresh = armStatusSeen && armAgeMs(now) < (long)ARM_STATUS_MAX_AGE_MS;
   if (!mqtt.connected())     { rejectOrder(id, "sin broker MQTT"); return; }
   if (!fresh)                { rejectOrder(id, "estado del brazo ausente u obsoleto"); return; }
   if (!armReady)             { rejectOrder(id, "brazo no habilitado (ARM WORK + AUTO ENABLE)"); return; }
@@ -529,8 +533,8 @@ void loop() {
 #endif
 
   // online es falso hasta recibir un mensaje real del brazo
-  bool online = (ARM_EMULATOR || armStatusSeen) && (now - lastArmMsg) < 3000;
-  bool freshArm = armStatusSeen && (now - lastArmMsg) < ARM_STATUS_MAX_AGE_MS;
+  bool online = (ARM_EMULATOR || armStatusSeen) && armAgeMs(now) < 3000;
+  bool freshArm = armStatusSeen && armAgeMs(now) < (long)ARM_STATUS_MAX_AGE_MS;
   bool readyOut = ARM_EMULATOR ? emuReady : (freshArm && armReady);
   uint16_t nextOut = ARM_EMULATOR ? emuNext : (freshArm ? armNext : 0);
   bool broker =
@@ -641,7 +645,6 @@ void loop() {
   }
   delay(5);
 }
-
 ```
 
 ### Sketch original del motor (referencia)

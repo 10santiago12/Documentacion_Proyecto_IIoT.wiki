@@ -1,27 +1,27 @@
 # 9. Limitaciones y trabajo futuro
 
-## Limitaciones (lo que NO está validado)
+## Alcance y límites conocidos
 
-* **No se ha probado con el hardware real**: ESP32, IR, brazo y comunicaciones.
-* **Sin sensor de dosis:** la dosis es una estimación; no se puede afirmar control por masa ni error ≤ 5 %.
-* **Sin realimentación de posición ni agarre:** el PLC se apoya en lo que informa el brazo y en los IR. Un IR no confirma agarre ni posición.
-* **Paro:** el PARO del HMI es lógico, no es un paro de emergencia. Cortar la potencia puede hacer caer el brazo. El comportamiento físico ante paro no está verificado.
-* **Parámetros supuestos:** diámetro interior de la jeringa (12 mm), carrera máxima (45 mm), posiciones de las estaciones, capacidad del tubo.
-* **Firmware:** el del ESP32 de proceso está incluido (página 14); el del brazo lo desarrolla otra persona del equipo y debe cumplir el contrato MQTT de la página 3. La integración del maestro Modbus de CODESYS con la placa está en verificación.
-* **Brazo:** el firmware del brazo es un prototipo no validado en hardware. `ARM WORK` puede producir un salto inicial (no hay lectura de posición), liberar el PWM puede quitar el par y provocar una caída, y un abort no garantiza frenado ni corta potencia. La interpolación no comprueba choques.
-* **Liberación del tubo:** la pinza pasa a 101° en el segundo soporte, pero el sistema no mide si el tubo se soltó; debe comprobarse físicamente. Con el IR único tampoco se confirma el agarre ni la posición del brazo.
-* **Caducidad de órdenes:** `valid_ds` no se comprueba contra el tiempo; el token es de secuencia y no autentica.
-* **Tiempos de fase:** los calculados para el brazo son unos 12,5 s, 4,3 s y 11,5 s (a 5,3°/s); deben medirse para confirmar los tiempos de espera del PLC.
-* **Motor y dosis:** el barrido fijo del motor no está calibrado para una dosis concreta; la relación entre servo, émbolo y volumen debe calibrarse con una balanza externa.
+* **Estado del banco:** funciona con hardware real (página 8). Quedan por completar el ciclo sin interrupciones hasta COMPLETO, el tiempo de la fase 3 y la calibración de la dosis.
+* **Sin sensor de dosis:** la dosis es una estimación del modelo; no se afirma control por masa ni error ≤ 5 % hasta calibrar con una balanza externa.
+* **Sin realimentación de posición ni agarre:** el PLC se apoya en lo que informa el brazo y en el IR del soporte. Un IR no confirma agarre ni posición; por eso hay pausas de asentamiento tras cada orden (`Cfg_T_Asent`) y antes del motor (`Cfg_T_PreMotor`).
+* **Paro:** el PARO del HMI es lógico (detiene la secuencia y congela las consignas); no corta la potencia. Aún no hay un paro físico de emergencia.
+* **Brazo:** `ARM WORK` puede producir un salto inicial (no hay lectura de posición); liberar el PWM puede quitar el par y provocar una caída; un abort no frena ni corta potencia; la interpolación no comprueba choques. Tras cada ciclo el rearme es local.
+* **Liberación del tubo:** la pinza pasa a 101° en el segundo soporte, pero el sistema no mide si el tubo se soltó; se comprueba visualmente.
+* **Caducidad de órdenes:** `valid_ds` solo se comprueba como positivo; el token es de secuencia y no autentica.
+* **Parámetros de diseño por calibrar:** diámetro interior de la jeringa (12 mm), carrera máxima (45 mm) y carrera del barrido del motor; posiciones de las estaciones.
+* **Runtime de CODESYS:** sin licencia funciona en modo demo (unas 2 h) y luego se detiene; se reinicia el servicio y se vuelve a hacer *Login* y *Start*.
 * **Gemelo:** esquema de estados; no hay modelo 3D sincronizado en CODESYS.
-* **Sin cifrado ni autenticación** en Modbus TCP ni MQTT: solo red local de prueba.
-* **Retención:** las muestras de regresión usan memoria retentiva; no se probó su persistencia.
+* **Sin cifrado ni autenticación** en Modbus TCP ni MQTT (el broker acepta clientes anónimos): solo red local de prueba.
+* **Retención:** las muestras de regresión usan memoria retentiva; su persistencia no se ha probado.
 
 ## Trabajo futuro
 
-1. Probar en el runtime con `Cfg_Sim` y registrar los resultados de P1–P7.
-2. Integrar el firmware y ejecutar P8–P10.
+1. Completar el ciclo supervisado hasta COMPLETO y medir el tiempo de cada fase para ajustar `Cfg_T_Accion`, `Cfg_T_Asent` y `Cfg_T_VerifIR`.
+2. Calibrar el motor y la dosis con una balanza y ajustar la regresión.
 3. Añadir un sensor de dosis (por ejemplo, una celda de carga o una balanza en línea) para cerrar el control de dosis.
 4. Diseñar y probar un paro físico seguro.
-5. Conectar la cinemática (MATLAB/HTML) al gemelo.
-6. Publicar telemetría a un dashboard (Node-RED) y exportar el registro a CSV.
+5. Caducidad real de órdenes (`valid_ds`) y `eta_ds` calculado.
+6. Usuario y contraseña en el broker MQTT y licencia del runtime.
+7. Conectar la cinemática (MATLAB/HTML) al gemelo.
+8. Publicar telemetría a un dashboard (Node-RED) y exportar el registro a CSV.

@@ -32,7 +32,7 @@ Alimentación de los servos: fuente externa regulada de 5,5 V / 5 A con tierra c
 
 ```mermaid
 flowchart LR
-  PC["PC<br/>CODESYS Control Win<br/>maestro Modbus TCP"] -- WiFi --> AP["Punto de acceso (hotspot Celular)<br/>+ broker MQTT"]
+  PC["PC<br/>CODESYS Control Win<br/>maestro Modbus TCP"] -- WiFi --> AP["Punto de acceso (hotspot del celular)<br/>+ broker MQTT"]
   AP -- WiFi --> EP["ESP32 de proceso<br/>GPIO22 ← IR soporte<br/>GPIO18 → motor de la jeringa"]
   AP -- WiFi --> EB["ESP32 del brazo<br/>GPIO 13, 27, 25, 33, 32, 4"]
   EB -- "señales PWM" --> SV["6 líneas de señal a los servos"]

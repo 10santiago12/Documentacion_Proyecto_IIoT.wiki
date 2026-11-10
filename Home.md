@@ -15,10 +15,10 @@ Bienvenido a la wiki del proyecto de **Internet Industrial de las Cosas (IIoT) 2
 | 3 | [Comunicaciones: Modbus TCP y MQTT](3-Comunicaciones-Modbus-y-MQTT) | Mapa de registros, tópicos MQTT, handshake de órdenes |
 | 4 | [Máquina de estados (IEC 61131-3)](4-Maquina-de-Estados) | Estados, transiciones, enclavamientos, fallos |
 | 5 | [Implementación en CODESYS](5-Implementacion-CODESYS) | Estructura del proyecto, POUs, cómo abrirlo y ejecutarlo |
-| 6 | [HMI y gemelo digital](6-HMI-y-Gemelo-Digital) | Pantalla, indicadores, modo simulación |
+| 6 | [HMI y gemelo digital](6-HMI-y-Gemelo-Digital) | Pantalla, indicadores y herramientas de prueba |
 | 7 | [IA: regresión lineal](7-IA-Regresion-Lineal) | Modelo carrera→volumen, calibración, pseudocódigo |
-| 8 | [Pruebas y KPIs](8-Pruebas-y-KPIs) | Plan de pruebas, KPIs, estado de validación |
-| 9 | [Limitaciones y trabajo futuro](9-Limitaciones-y-Trabajo-Futuro) | Lo que NO está validado |
+| 8 | [Pruebas y KPIs](8-Pruebas-y-KPIs) | Resultados con el banco real, plan de pruebas y KPIs |
+| 9 | [Limitaciones y trabajo futuro](9-Limitaciones-y-Trabajo-Futuro) | Alcance, límites conocidos y mejoras |
 | 10 | [Uso de IA en el proyecto](10-Uso-de-IA) | Declaración exigida por el enunciado |
 | 11 | [Anexo: código ST](11-Anexo-Codigo-ST) | Código fuente documentado del PLC |
 | 12 | [Referencias](12-Referencias) | Estándares y fuentes |
@@ -26,4 +26,4 @@ Bienvenido a la wiki del proyecto de **Internet Industrial de las Cosas (IIoT) 2
 | 14 | [Firmware del ESP32 de proceso](14-Firmware-ESP32-Proceso) | Módulos, motor de la jeringa, diagnóstico y código |
 | 15 | [Firmware del brazo y contrato de integración](15-Firmware-Brazo) | Fases, MQTT, token, rearme local y código |
 
-> **Estado honesto del proyecto:** el programa CODESYS compila sin errores ni advertencias y su lógica está lista para simulación; **todavía no se ha probado con el hardware real** (ESP32, sensores IR y brazo). Cada página indica qué está hecho, qué es una suposición y qué falta validar.
+> **Estado del proyecto:** el banco funciona de extremo a extremo con hardware real. CODESYS (maestro Modbus TCP) se comunica con el ESP32 de proceso; este lee el IR del soporte, acciona el motor de la jeringa y reenvía las órdenes por MQTT al ESP32 del brazo, que mueve los servos. Con el equipo real se ejecutaron las órdenes de fase 1 y fase 2 del brazo y la dosificación con el motor, con los tiempos medidos de la página 8. El proyecto CODESYS compila sin errores ni advertencias. Siguen abiertos la calibración de la dosis con balanza, la medición del tiempo de la fase 3 y el paro físico (páginas 8 y 9).

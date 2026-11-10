@@ -23,19 +23,22 @@ Orden de ejecución por ciclo: `MbIn → HmiAjustes → Sim → ComIn → Estado
 ## 5.2 Cómo abrirlo y ejecutarlo
 
 1. Abrir `Brazo_Dosificacion.project` con CODESYS 3.5 SP22.
-2. Árbol de dispositivos → `Modbus_TCP_Slave` → **IPAddress**: poner la IP real del ESP32 de proceso (el PC debe estar en el hotspot `Celular`).
-3. Iniciar el runtime *CODESYS Control Win V3 x64* (servicio de Windows) y hacer *Login* + *Start*. La primera vez, el runtime puede pedir crear un usuario del dispositivo.
-4. **Sin hardware:** activar `Cfg_Sim` (botón *MODO SIMULACIÓN ON/OFF* del HMI o poner `TRUE` en `GVL_Config`). El PLC emula el ESP32 y el brazo: el ciclo completo corre solo, con los botones SIM del HMI para inyectar fallos.
-5. **Con hardware:** `Cfg_Sim = FALSE`; verificar `Comm_ESP_OK` y `Comm_Brazo_OK` en verde antes de iniciar.
+2. Árbol de dispositivos → `Modbus_TCP_Slave` → **IPAddress**: poner la IP del ESP32 de proceso (la que imprime en el monitor serie; el PC debe estar en la misma red).
+3. Iniciar el runtime *CODESYS Control Win V3 x64* (servicio de Windows, `net start "CODESYS Control Win V3 - x64"` como administrador) y hacer *Login* y *Start*. La primera vez, el runtime pide crear un usuario del dispositivo. Al descargar, marcar **crear aplicación de arranque**: si el runtime se reinicia, vuelve a cargar la última aplicación de arranque guardada.
+   > El runtime sin licencia funciona en **modo demo (unas 2 horas)** y luego se detiene; para sesiones largas hay que reiniciar el servicio y volver a hacer *Login* y *Start*, o instalar una licencia.
+4. **Con el banco:** `Cfg_Sim = FALSE`. Antes de iniciar, comprobar que `Comm_ESP_OK` y `Comm_Brazo_OK` estén en verde, que el broker esté activo, y habilitar el brazo en su consola local (`ARM WORK` y `AUTO ENABLE`); entonces el PLC pasa a LISTO y se pulsa INICIAR CICLO.
+5. **Pruebas sin el banco:** con `Cfg_Sim = TRUE` (botón *MODO SIMULACIÓN* del HMI) el PLC emula el ESP32 y el brazo, útil para probar la lógica y los fallos sin hardware.
 
 ## 5.3 Parámetros a ajustar (`GVL_Config`)
 
 | Parámetro | Valor por defecto | Nota |
 |---|---|---|
-| `Cfg_DInt_mm` | 12,0 | Diámetro interior de la jeringa — **supuesto, medir** |
-| `Cfg_CarreraMax_mm` | 45,0 | Tope de carrera del émbolo — **supuesto** |
-| `Cfg_CarreraMotor_mm` | 45,0 | Carrera del émbolo en el barrido fijo del motor — **supuesto, medir** |
-| `Cfg_T_PreMotor` | 3 s | Espera con el tubo detectado antes de activar el motor |
+| `Cfg_DInt_mm` | 12,0 | Diámetro interior de la jeringa (valor de diseño; medir con calibre) |
+| `Cfg_CarreraMax_mm` | 45,0 | Tope de carrera del émbolo (valor de diseño) |
+| `Cfg_CarreraMotor_mm` | 45,0 | Carrera del émbolo en el barrido fijo del motor (a calibrar con balanza) |
+| `Cfg_T_PreMotor` | 8 s | Espera con el tubo detectado antes de activar el motor |
+| `Cfg_T_Asent` | 4 s | Pausa tras cada orden de movimiento del brazo (el brazo informa el fin al terminar de interpolar) |
+| `Cfg_T_Accion` | 60 s | Tiempo máximo de una orden |
 | `Cfg_T_VerifIR` | 8 s | Tiempo para ver el cambio esperado del IR tras una acción |
 | `Cfg_UsaIREstandarte` | FALSE | TRUE solo si se instala un IR en el estandarte |
 | `Cfg_Dmin_ml` / `Cfg_Dmax_ml` | 0,5 / 5,0 | Rango de dosis |
