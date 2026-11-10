@@ -12,6 +12,8 @@
 | Acción de motor por Modbus con tubo en el IR (barrido y presión de la jeringa) | **Hecho**, observado por el equipo |
 | Lectura del IR con el tubo real | **Hecho** (cambia al acercar el tubo); falta caracterizar reflejos y oclusión por el brazo |
 | Integración del maestro Modbus de CODESYS con el ESP32 | **En verificación** |
+| Firmware del brazo (`esp32_brazo_plc`): compilación | **Hecho** (con una plantilla vacía de configuración) |
+| Enlace MQTT proceso ↔ brazo, token, latido y secuencia 1 → 2 → 5 → 4 → 3 con hardware | **Pendiente** |
 | Ciclo completo con el brazo | **Pendiente** |
 | Exactitud de dosis | **Pendiente** (requiere calibración con balanza externa) |
 
@@ -30,6 +32,12 @@
 | P8 | Real: latidos Modbus | `Comm_ESP_OK` y `Comm_Brazo_OK` en verde; fallo al desconectar el ESP32 |
 | P9 | Real: IR con tubo presente/ausente/reflejos | Lectura estable y polaridad correcta |
 | P10 | Real: ciclo completo supervisado | Transiciones según lo diseñado |
+| P11 | Arranque con el brazo desarmado | `ready = 0`; INICIAR rechazado con el mensaje de brazo no habilitado |
+| P12 | Orden fuera de secuencia, ID duplicado, sesión/ciclo o token incorrectos | El ESP32 o el brazo la rechazan; no hay movimiento |
+| P13 | Pérdida de broker o latido durante una fase | El brazo falla a los 3 s y no reanuda solo |
+| P14 | Abort durante cada fase y con el brazo detenido | El brazo congela consignas; no se rearma por MQTT |
+| P15 | IR ausente o perdido durante la dosificación | Fallo 7 u 8; el motor se detiene |
+| P16 | Reinicio y reconexión | Sin movimiento ni rearme automático; el rearme es local |
 
 ## 8.3 KPIs
 

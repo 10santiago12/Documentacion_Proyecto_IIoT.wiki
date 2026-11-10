@@ -36,6 +36,7 @@ Orden de ejecución por ciclo: `HmiAjustes → Sim → ComIn → Estados → Com
 | `Cfg_CarreraMax_mm` | 45,0 | Tope de carrera del émbolo — **supuesto** |
 | `Cfg_CarreraMotor_mm` | 45,0 | Carrera del émbolo en el barrido fijo del motor — **supuesto, medir** |
 | `Cfg_T_PreMotor` | 3 s | Espera con el tubo detectado antes de activar el motor |
+| `Cfg_T_VerifIR` | 8 s | Tiempo para ver el cambio esperado del IR tras una acción |
 | `Cfg_UsaIREstandarte` | FALSE | TRUE solo si se instala un IR en el estandarte |
 | `Cfg_Dmin_ml` / `Cfg_Dmax_ml` | 0,5 / 5,0 | Rango de dosis |
 | `Cfg_Tol_pct` | 5,0 | Tolerancia de dosis |

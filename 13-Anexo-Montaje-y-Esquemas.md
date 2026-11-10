@@ -18,6 +18,7 @@
 |---|---|---:|---|
 | ESP32 del brazo | Servo 1 | 13 | Base (giro) |
 | ESP32 del brazo | Servo 2 (A) | 27 | Hombro (lado del cable) |
+| ESP32 del brazo | Servo 2 (B) | 26 | Hombro, segundo servo (consigna `180 − hombro + 2`) |
 | ESP32 del brazo | Servo 3 | 25 | Codo |
 | ESP32 del brazo | Servo 4 | 33 | Muñeca (inclinación) |
 | ESP32 del brazo | Servo 5 | 32 | Muñeca (rotación) |

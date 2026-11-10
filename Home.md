@@ -24,5 +24,6 @@ Bienvenido a la wiki del proyecto de **Internet Industrial de las Cosas (IIoT) 2
 | 12 | [Referencias](12-Referencias) | Estándares y fuentes |
 | 13 | [Anexo: montaje y esquemas](13-Anexo-Montaje-y-Esquemas) | Fotos, pines e interconexión |
 | 14 | [Firmware del ESP32 de proceso](14-Firmware-ESP32-Proceso) | Módulos, motor de la jeringa, diagnóstico y código |
+| 15 | [Firmware del brazo y contrato de integración](15-Firmware-Brazo) | Fases, MQTT, token, rearme local y código |
 
 > **Estado honesto del proyecto:** el programa CODESYS compila sin errores ni advertencias y su lógica está lista para simulación; **todavía no se ha probado con el hardware real** (ESP32, sensores IR y brazo). Cada página indica qué está hecho, qué es una suposición y qué falta validar.

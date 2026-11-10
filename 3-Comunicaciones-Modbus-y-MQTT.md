@@ -26,7 +26,7 @@ Este es el **contrato** entre el PLC y el firmware. Está generado desde el mism
 | 4 | `Mb_Brazo_Fault` | El brazo reporta un fallo. |
 | 5 | `Mb_Brazo_Done` | Pulso/estado de fin de acción (informativo; el PLC decide con `DoneCmd`). |
 | 6 | `Mb_Broker_OK` | El ESP32 de proceso está conectado al broker MQTT. |
-| 7 | `Mb_Reserva_DI7` | Reservado. |
+| 7 | `Mb_Brazo_Ready` | Brazo habilitado en local (`ready` del firmware del brazo); solo es válido si su estado es reciente. |
 
 ### Canal `Estado_Brazo` — FC03 Read Holding Registers, dirección 0, longitud 8
 
@@ -39,7 +39,7 @@ Este es el **contrato** entre el PLC y el firmware. Está generado desde el mism
 | 4 | `Mb_Esp_Heartbeat` | Contador de latido del ESP32 de proceso (debe cambiar < 3 s). |
 | 5 | `Mb_Esp_RSSI` | RSSI WiFi del ESP32 de proceso (valor absoluto, dBm). |
 | 6 | `Mb_Brazo_DoneCmd` | ID de la última orden **terminada** (informado por el brazo). |
-| 7 | `Mb_Reserva_HR7` | Reservado. |
+| 7 | `Mb_Brazo_NextAction` | Siguiente acción que acepta el brazo (1, 2, 4, 3); 0 = ciclo terminado. |
 
 ### Canal `Comandos_Bits` — FC15 Write Multiple Coils, dirección 0, longitud 8
 
@@ -59,7 +59,7 @@ Este es el **contrato** entre el PLC y el firmware. Está generado desde el mism
 | Dirección | Variable CODESYS | Descripción |
 |---:|---|---|
 | 100 | `Mb_Cmd_Id` | ID único de la orden (1..65535, nunca 0). |
-| 101 | `Mb_Cmd_Accion` | Acción: 1 HOME, 2 TOMAR, 3 LLEVAR, 4 DEJAR, 5 DOSIFICAR, 6 RECOGER, 7 DEVOLVER. |
+| 101 | `Mb_Cmd_Accion` | Acción: 1 fase 1 del brazo, 2 fase 2, 3 fase 3, 4 confirmación de dosificación (el brazo no se mueve), 5 dosificación con el motor local. |
 | 102 | `Mb_Cmd_CicloId` | ID de ciclo (16 bits bajos). |
 | 103 | `Mb_Cmd_ValidDs` | Validez de la orden en 0,1 s: el brazo descarta órdenes vencidas. |
 | 104 | `Mb_Cmd_Carrera_x10` | Carrera del émbolo en mm × 10 (solo DOSIFICAR; informativa, el motor hace un barrido fijo). |
@@ -79,6 +79,9 @@ Este es el **contrato** entre el PLC y el firmware. Está generado desde el mism
 * **La acción 5 (DOSIFICAR) la ejecuta el propio ESP32 de proceso con el motor del GPIO 18**, no se reenvía al brazo: barrido de 180° a 0°, pausa de 500 ms y regreso a 180°, un grado cada 15 ms, sin bloquear Modbus. Solo arranca si el IR del GPIO 22 detecta el tubo; si no, responde fallo 20 (`FaultCode`). `Brazo_Busy` y `DoneCmd` reflejan al motor mientras dura.
 * Los **latidos** (`Mb_Esp_Heartbeat`, `Mb_Brazo_Heartbeat`) deben cambiar al menos cada ~1 s. El PLC declara comunicación perdida si no cambian en 3 s (`Cfg_T_Comm`).
 * El PLC escribe primero los registros 100-111 y **400 ms después** sube `Mb_Cmd_Nuevo`. El firmware debe actuar en el **flanco ascendente** de `Mb_Cmd_Nuevo` y responder con `Mb_Brazo_AcceptedCmd = Mb_Cmd_Id`.
+* `Mb_Brazo_Ready` (DI 7) y `Mb_Brazo_NextAction` (HR 7) reflejan el estado del brazo. El PLC no inicia un ciclo si el brazo no está habilitado ni en la fase 1.
+* Este ESP32 solo reenvía una orden al brazo si su estado es reciente (≤ 2 s), `ready = 1`, `busy = 0`, `fault = 0` y la acción coincide con `next_action`; si no, la rechaza y marca fallo con código 21. No reenvía la orden 5.
+* Al empezar un ciclo el PLC reinicia sus IDs de orden en 1; el ESP32 lo detecta por el cambio de `Cmd_CicloId`.
 * Si `Mb_PLC_Heartbeat` se congela o `Mb_Cmd_Abort = 1`, el brazo debe detener el avance de la secuencia. **El paro físico seguro aún no está verificado** (ver página 9).
 
 ## 3.2 Handshake de órdenes
@@ -88,10 +91,13 @@ sequenceDiagram
   participant PLC as CODESYS (maestro)
   participant EP as ESP32 proceso (Modbus↔MQTT)
   participant EB as ESP32 brazo
+  EB-->>EP: MQTT brazo/estado (ready, next_action, token) cada 500 ms
+  EP->>EB: MQTT proceso/heartbeat {token} cada 500 ms
   PLC->>EP: FC16: Cmd_Id, Accion, Ciclo, ValidDs, Carrera, Dosis
   Note over PLC: espera 400 ms
   PLC->>EP: FC15: Cmd_Nuevo = 1
-  EP->>EB: MQTT brazo/cmd (JSON)
+  Note over EP: valida estado reciente, ready, busy, fault y next_action
+  EP->>EB: MQTT brazo/cmd (JSON con token vigente)
   EB-->>EP: MQTT brazo/estado (accepted_cmd)
   EP-->>PLC: FC03: AcceptedCmd = Cmd_Id
   PLC->>EP: FC15: Cmd_Nuevo = 0
@@ -105,15 +111,23 @@ Temporizaciones: aceptación ≤ 3 s (`Cfg_T_Aceptar`), acción ≤ 60 s (`Cfg_T
 
 > **"Aceptada" no significa "ejecutada"** y **"terminada" es lo que informa el brazo**: no hay sensores de posición ni de agarre. Por eso el PLC además comprueba los IR después de cada acción.
 
-## 3.3 MQTT (ESP32 de proceso ↔ ESP32 del brazo) — propuesta de tópicos
+## 3.3 MQTT (ESP32 de proceso ↔ ESP32 del brazo)
 
-Definición propuesta para el firmware (no implementada por este repositorio):
+Contrato del firmware del brazo (`esp32_brazo_plc`, página 15). Los mensajes no son retenidos y se publican con QoS 0.
 
 | Tópico | Sentido | Contenido (JSON) |
 |---|---|---|
-| `iiot/brazo/cmd` | proceso → brazo | `{"session":n,"cycle":n,"cmd_id":n,"action":n,"stroke_x10":n,"dose_x10":n,"valid_ds":n}` |
-| `iiot/brazo/abort` | proceso → brazo | `{"abort":1}` / `{"reset":1}` |
-| `iiot/brazo/estado` | brazo → proceso | `{"hb":n,"accepted_cmd":n,"done_cmd":n,"busy":0/1,"fault":0/1,"fault_code":n,"eta_ds":n}` |
+| `iiot/brazo/estado` | brazo → proceso | `{"hb","accepted_cmd","done_cmd","busy","fault","fault_code","eta_ds","ready","next_action","token"}`, cada 500 ms |
+| `iiot/proceso/heartbeat` | proceso → brazo | `{"token":N}` cada 500 ms con el **último token** recibido |
+| `iiot/brazo/cmd` | proceso → brazo | `{"session","cycle","cmd_id","action","valid_ds","token"}` |
+| `iiot/brazo/abort` | proceso → brazo | `{"abort":1}` congela consignas; `{"reset":1}` **no rearma** el brazo |
 | `iiot/proceso/telemetria` | proceso → broker | estado del PLC, ciclo, dosis estimada, alarmas (para dashboards/registro) |
 
-Broker Mosquitto en el portátil; WiFi: hotspot `Celular`. Las credenciales se configuran en el firmware y **no se publican** aquí.
+Reglas del contrato:
+
+* `session`, `cycle`, `cmd_id` y `valid_ds` son enteros de 1 a 65535; `cmd_id` crece estrictamente dentro del ciclo y `session` y `cycle` se mantienen durante la secuencia.
+* El **token** (entero de 32 bits sin signo, puede superar 2 147 483 647) cambia al habilitar el brazo y después de aceptar o terminar cada acción. Es de secuencia: **no autentica** a nadie.
+* El brazo falla si pasan 3 s sin un latido con el token vigente y no reanuda solo. El rearme es local (`RELEASE PWM`, apoyar el brazo, `ARM WORK`, `AUTO ENABLE`).
+* `done_cmd` significa que el brazo terminó de interpolar sus consignas; **no** confirma llegada, agarre ni liberación. `eta_ds` es siempre 0.
+* `valid_ds` solo se comprueba que sea positivo: **no hay caducidad real** de las órdenes.
+* Broker Mosquitto en el PC (dirección configurada en el firmware). MQTT sin TLS: solo para una red controlada; usar usuario y ACL si el broker lo permite. Las credenciales se configuran en cada firmware y **no se publican** aquí.

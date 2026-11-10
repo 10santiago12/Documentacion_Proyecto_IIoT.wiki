@@ -8,6 +8,11 @@
 * **Paro:** el PARO del HMI es lógico, no es un paro de emergencia. Cortar la potencia puede hacer caer el brazo. El comportamiento físico ante paro no está verificado.
 * **Parámetros supuestos:** diámetro interior de la jeringa (12 mm), carrera máxima (45 mm), posiciones de las estaciones, capacidad del tubo.
 * **Firmware:** el del ESP32 de proceso está incluido (página 14); el del brazo lo desarrolla otra persona del equipo y debe cumplir el contrato MQTT de la página 3. La integración del maestro Modbus de CODESYS con la placa está en verificación.
+* **Brazo:** el firmware del brazo es un prototipo no validado en hardware. `ARM WORK` puede producir un salto inicial (no hay lectura de posición), liberar el PWM puede quitar el par y provocar una caída, y un abort no garantiza frenado ni corta potencia. La interpolación no comprueba choques.
+* **Liberación del tubo:** la pinza pasa a 101° en el segundo soporte, pero el sistema no mide si el tubo se soltó; debe comprobarse físicamente. Con el IR único tampoco se confirma el agarre ni la posición del brazo.
+* **Caducidad de órdenes:** `valid_ds` no se comprueba contra el tiempo; el token es de secuencia y no autentica.
+* **Tiempos de fase:** los calculados para el brazo son unos 12,5 s, 4,3 s y 11,5 s (a 5,3°/s); deben medirse para confirmar los tiempos de espera del PLC.
+* **Motor y dosis:** el barrido fijo del motor no está calibrado para una dosis concreta; la relación entre servo, émbolo y volumen debe calibrarse con una balanza externa.
 * **Gemelo:** esquema de estados; no hay modelo 3D sincronizado en CODESYS.
 * **Sin cifrado ni autenticación** en Modbus TCP ni MQTT: solo red local de prueba.
 * **Retención:** las muestras de regresión usan memoria retentiva; no se probó su persistencia.

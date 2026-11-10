@@ -21,7 +21,9 @@ Archivo: `firmware/esp32_proceso/esp32_proceso.ino` (Arduino IDE, placa *ESP32 D
 | Acción 5 (DOSIFICAR) | La ejecuta este ESP32: 180° → 0°, pausa de 500 ms, 0° → 180°, un grado cada 15 ms, sin bloquear Modbus |
 | Enclavamiento | El motor solo arranca si el IR detecta el tubo en ese instante; si no, fallo 20 en `FaultCode` |
 | Vigilante | Si el latido del PLC se congela 5 s con una acción en curso, aborta; un `Abort` del PLC detiene el motor |
-| Brazo | `ARM_EMULATOR 1` emula las acciones del brazo en este ESP32 (3 s por acción); con `0` las reenvía por MQTT |
+| Brazo | `ARM_EMULATOR 1` emula al brazo en este ESP32 (3 s por acción, con la misma lógica de `ready` y `next_action`); con `0` reenvía las órdenes por MQTT |
+| Pasarela MQTT | Lee `ready`, `next_action` y `token` del estado del brazo, publica el latido `{"token":N}` cada 500 ms y solo reenvía una orden con estado reciente, `ready = 1`, `busy = 0`, `fault = 0` y `action = next_action`; si no, fallo 21 |
+| `online` | Es falso hasta recibir un mensaje real del brazo y vuelve a falso si pasan más de 3 s sin estado |
 | Reconexión | La reconexión del WiFi la hace la propia placa; el monitor serie muestra `Connected to WiFi!` y la IP |
 
 El movimiento del motor es el del sketch original (`motor.ino`), que se conserva en `firmware/motor_original/`.
@@ -48,21 +50,29 @@ Cada 3 s el monitor serie (115200) imprime el estado y, para depurar la comunica
 
   MAPA MODBUS (debe coincidir con CODESYS: codesys/_build/modbus_map.py)
   FC02 Discrete Inputs  0..7 : 0 (sin sensor, siempre 0), 1 IR_Soporte (GPIO 22), 2 Brazo_Online, 3 Brazo_Busy,
-                               4 Brazo_Fault, 5 Brazo_Done, 6 Broker_OK, 7 reserva
+                               4 Brazo_Fault, 5 Brazo_Done, 6 Broker_OK, 7 Brazo_Ready
   FC03 Holding Regs     0..7 : 0 Brazo_Heartbeat, 1 AcceptedCmd, 2 FaultCode, 3 ETA_ds,
-                               4 Esp_Heartbeat, 5 RSSI, 6 DoneCmd, 7 reserva
+                               4 Esp_Heartbeat, 5 RSSI, 6 DoneCmd, 7 Brazo_NextAction
   FC15 Coils            0..7 : 0 Cmd_Nuevo, 1 Abort, 2 Reset, 3 PLC_Run, 4 Paro_Activo, 5..7 reserva
   FC16 Holding Regs  100..111: 100 Cmd_Id, 101 Accion, 102 CicloId, 103 ValidDs, 104 Carrera_x10,
                                105 Dosis_x10, 106 PLC_Heartbeat, 107 PLC_Estado, 108 Alarmas,
                                109 Resultado, 110 DosisEst_x10, 111 Sesion
 
-  MQTT (propuesta de contrato con el firmware del brazo):
-    iiot/brazo/cmd         proceso -> brazo  {"session":n,"cycle":n,"cmd_id":n,"action":n,
-                                              "stroke_x10":n,"dose_x10":n,"valid_ds":n}
-    iiot/brazo/abort       proceso -> brazo  {"abort":1} o {"reset":1}
-    iiot/brazo/estado      brazo -> proceso  {"hb":n,"accepted_cmd":n,"done_cmd":n,"busy":0/1,
-                                              "fault":0/1,"fault_code":n,"eta_ds":n}
+  ACCIONES (Cmd_Accion): 1 = fase 1 del brazo, 2 = fase 2, 3 = fase 3, 4 = confirmacion de que la
+  dosificacion termino (el brazo NO se mueve), 5 = dosificacion con el motor local (NO va al brazo).
+  Secuencia permitida: 1 -> 2 -> 5 (local) -> 4 -> 3. CODESYS manda la secuencia; el brazo solo la valida.
+
+  MQTT (contrato real del firmware esp32_brazo_plc):
+    iiot/brazo/estado       brazo -> proceso  {"hb","accepted_cmd","done_cmd","busy","fault","fault_code",
+                                               "eta_ds","ready","next_action","token"}  (cada 500 ms)
+    iiot/proceso/heartbeat  proceso -> brazo  {"token":N}  cada 500 ms con el ULTIMO token recibido
+    iiot/brazo/cmd          proceso -> brazo  {"session","cycle","cmd_id","action","valid_ds","token"}
+    iiot/brazo/abort        proceso -> brazo  {"abort":1}  (congela consignas; no garantiza frenado)
+                                              {"reset":1}  (NO rearma el brazo: el rearme es local)
     iiot/proceso/telemetria proceso -> broker (estado del PLC, IR, latidos)
+  El token es de secuencia, NO autentica. "done_cmd" = el brazo termino de interpolar consignas,
+  no confirma llegada, agarre ni liberacion. Este ESP32 solo reenvia una orden si el estado del brazo
+  es reciente, ready=1, busy=0, fault=0 y action == next_action; si no, la rechaza (fallo 21).
 
   Librerias: modbus-esp8266 (emelianov), PubSubClient.  Placa: ESP32 Dev Module.
 */
@@ -81,8 +91,12 @@ Cada 3 s el monitor serie (115200) imprime el estado y, para depurar la comunica
 #define ARM_EMULATOR     1           // 1 = emular el brazo aqui; 0 = brazo real por MQTT
 #define EMU_ACTION_MS    3000UL       // duracion de cada accion emulada
 
-#define MQTT_HOST        "192.168.1.100"   // IP del broker Mosquitto (portatil). Ajustar.
+#define MQTT_HOST        "172.20.10.3"     // IP del broker Mosquitto (el PC). Ajustar a la IP real del broker.
 #define MQTT_PORT        1883
+#define MQTT_USER        ""                // dejar vacio si el broker no pide usuario
+#define MQTT_PASS        ""
+#define ARM_STATUS_MAX_AGE_MS 2000UL       // el estado del brazo debe ser tan reciente para enviar ordenes
+#define GW_FAULT_REJECT   21               // codigo de fallo: orden rechazada por la pasarela (no habilitado / fuera de secuencia / sin estado)
 
 #define PIN_IR_SOPORTE    22          // unico sensor: tubo alineado bajo la jeringa
 #define PIN_MOTOR         18          // servo que oprime la jeringa (motor.ino)
@@ -96,8 +110,8 @@ Cada 3 s el monitor serie (115200) imprime el estado y, para depurar la comunica
 #define MODBUS_UNIT_NOTE  "Unit-ID 1 (el servidor responde a cualquier Unit-ID)"
 
 // ------------------------------------------------------------------ DIRECCIONES
-enum { DI_RES0 = 0, DI_IR_SOP, DI_ONLINE, DI_BUSY, DI_FAULT, DI_DONE, DI_BROKER, DI_RES7 };
-enum { HR_ARM_HB = 0, HR_ACCEPTED, HR_FAULTCODE, HR_ETA, HR_ESP_HB, HR_RSSI, HR_DONECMD, HR_RES7 };
+enum { DI_RES0 = 0, DI_IR_SOP, DI_ONLINE, DI_BUSY, DI_FAULT, DI_DONE, DI_BROKER, DI_READY };
+enum { HR_ARM_HB = 0, HR_ACCEPTED, HR_FAULTCODE, HR_ETA, HR_ESP_HB, HR_RSSI, HR_DONECMD, HR_NEXT };
 enum { CO_NUEVO = 0, CO_ABORT, CO_RESET, CO_PLC_RUN, CO_PARO };
 const uint16_t CMD_BASE = 100;
 enum { C_ID = 0, C_ACCION, C_CICLO, C_VALID, C_CARRERA, C_DOSIS, C_PLC_HB, C_PLC_ESTADO,
@@ -106,6 +120,7 @@ enum { C_ID = 0, C_ACCION, C_CICLO, C_VALID, C_CARRERA, C_DOSIS, C_PLC_HB, C_PLC
 const char* T_CMD   = "iiot/brazo/cmd";
 const char* T_ABORT = "iiot/brazo/abort";
 const char* T_ESTADO = "iiot/brazo/estado";
+const char* T_HB     = "iiot/proceso/heartbeat";
 const char* T_TELE  = "iiot/proceso/telemetria";
 
 ModbusIP mb;
@@ -119,6 +134,18 @@ bool prevNuevo = false, prevAbort = false, prevReset = false;
 bool armBusy = false, armFault = false;
 uint16_t armFaultCode = 0, armAccepted = 0, armDone = 0, armEta = 0;
 unsigned long lastArmMsg = 0;
+
+// ---- estado del brazo recibido por MQTT y rechazos de la pasarela
+uint32_t armToken = 0;
+bool armReady = false, armStatusSeen = false;
+uint16_t armNext = 0;
+bool gwFault = false;
+uint16_t gwFaultCode = 0;
+unsigned long tProcHb = 0;
+uint16_t lastCycleSeen = 0;
+// ---- emulador del brazo (misma logica de ready / next_action que el firmware real)
+bool emuReady = true;
+uint16_t emuNext = 1, emuAction = 0;
 
 // ---- motor de la jeringa (maquina de estados no bloqueante; mismo movimiento que motor.ino)
 enum MotorSt { M_IDLE, M_DOWN, M_PAUSE, M_UP };
@@ -180,6 +207,15 @@ static long jsonInt(const char* js, const char* key, long def) {
   const char* p = strstr(js, pat);
   if (!p) return def;
   return atol(p + strlen(pat));
+}
+
+// enteros de 32 bits SIN signo (el token del brazo puede superar 2147483647)
+static uint32_t jsonU32(const char* js, const char* key, uint32_t def) {
+  char pat[32];
+  snprintf(pat, sizeof(pat), "\"%s\":", key);
+  const char* p = strstr(js, pat);
+  if (!p) return def;
+  return (uint32_t)strtoul(p + strlen(pat), nullptr, 10);
 }
 
 static bool irRead(int pin) {
@@ -256,7 +292,7 @@ void publishAbort(bool reset) {
 // ------------------------------------------------------------------ MQTT
 void onMqtt(char* topic, byte* payload, unsigned int len) {
   if (strcmp(topic, T_ESTADO) != 0) return;
-  char buf[256];
+  char buf[320];
   unsigned int n = len < sizeof(buf) - 1 ? len : sizeof(buf) - 1;
   memcpy(buf, payload, n);
   buf[n] = 0;
@@ -267,12 +303,17 @@ void onMqtt(char* topic, byte* payload, unsigned int len) {
   armFault     = jsonInt(buf, "fault", armFault) != 0;
   armFaultCode = (uint16_t)jsonInt(buf, "fault_code", armFaultCode);
   armEta       = (uint16_t)jsonInt(buf, "eta_ds", armEta);
+  armReady     = jsonInt(buf, "ready", 0) != 0;
+  armNext      = (uint16_t)jsonInt(buf, "next_action", 0);
+  armToken     = jsonU32(buf, "token", armToken);
+  armStatusSeen = true;
   lastArmMsg = millis();
 }
 
 void connectMqtt() {
   String id = String("esp32-proceso-") + String((uint32_t)ESP.getEfuseMac(), HEX);
-  if (mqtt.connect(id.c_str())) {
+  bool ok = strlen(MQTT_USER) ? mqtt.connect(id.c_str(), MQTT_USER, MQTT_PASS) : mqtt.connect(id.c_str());
+  if (ok) {
     mqtt.subscribe(T_ESTADO);
     Serial.println("[MQTT] conectado al broker");
   } else {
@@ -281,36 +322,69 @@ void connectMqtt() {
 }
 
 // ------------------------------------------------------------------ ORDENES
+void rejectOrder(uint16_t id, const char* why) {
+  gwFault = true;
+  gwFaultCode = GW_FAULT_REJECT;
+  Serial.printf("[ORDEN] id=%u RECHAZADA: %s\n", id, why);
+}
+
 void handleNewOrder() {
   uint16_t id     = mb.Hreg(CMD_BASE + C_ID);
   uint16_t accion = mb.Hreg(CMD_BASE + C_ACCION);
+  uint16_t cycle  = mb.Hreg(CMD_BASE + C_CICLO);
+  if (cycle != lastCycleSeen) {                // ciclo nuevo: el PLC reinicia sus IDs
+    lastCycleSeen = cycle;
+    lastCmdId = 0;
+  }
   if (id == 0 || id == lastCmdId) {            // 0 invalido; repetida: no reiniciar movimiento
     Serial.printf("[ORDEN] ignorada id=%u (cero o repetida)\n", id);
     return;
   }
   lastCmdId = id;
   if (accion == 5) {                 // DOSIFICAR = motor local (no va al brazo)
-    Serial.printf("[ORDEN] id=%u DOSIFICAR (motor)\n", id);
+    Serial.printf("[ORDEN] id=%u DOSIFICAR (motor local)\n", id);
     motorStart(id);
     return;
   }
   motorOrder = false;
-  Serial.printf("[ORDEN] id=%u accion=%u ciclo=%u carrera_x10=%u dosis_x10=%u\n", id, accion,
-                mb.Hreg(CMD_BASE + C_CICLO), mb.Hreg(CMD_BASE + C_CARRERA), mb.Hreg(CMD_BASE + C_DOSIS));
+  gwFault = false;
+  gwFaultCode = 0;
+  unsigned long now = millis();
+  uint16_t session = mb.Hreg(CMD_BASE + C_SESION);
+  uint16_t valid   = mb.Hreg(CMD_BASE + C_VALID);
+  if (!session) session = 1;
+  if (!cycle) cycle = 1;
+  if (!valid) valid = 150;
+  Serial.printf("[ORDEN] id=%u accion=%u ciclo=%u\n", id, accion, cycle);
 #if ARM_EMULATOR
+  if (!emuReady) { rejectOrder(id, "brazo emulado no habilitado"); return; }
+  if (armBusy) { rejectOrder(id, "brazo emulado ocupado"); return; }
+  if (accion != emuNext) { rejectOrder(id, "fuera de secuencia"); return; }
   emuId = id;
+  emuAction = accion;
   armAccepted = id;
-  armBusy = true;
-  armEta = EMU_ACTION_MS / 100;
-  emuStart = millis();
+  if (accion == 4) {                           // confirmacion: no mueve el brazo
+    armDone = id;
+    armBusy = false;
+    emuNext = 3;
+    Serial.println("[EMU] confirmacion de dosificacion aceptada (sin movimiento)");
+  } else {
+    armBusy = true;
+    armEta = EMU_ACTION_MS / 100;
+    emuStart = now;
+  }
 #else
+  bool fresh = armStatusSeen && (now - lastArmMsg) < ARM_STATUS_MAX_AGE_MS;
+  if (!mqtt.connected())     { rejectOrder(id, "sin broker MQTT"); return; }
+  if (!fresh)                { rejectOrder(id, "estado del brazo ausente u obsoleto"); return; }
+  if (!armReady)             { rejectOrder(id, "brazo no habilitado (ARM WORK + AUTO ENABLE)"); return; }
+  if (armBusy || armFault)   { rejectOrder(id, "brazo ocupado o con fallo"); return; }
+  if (accion != armNext)     { rejectOrder(id, "fuera de secuencia (next_action distinto)"); return; }
   char js[200];
   snprintf(js, sizeof(js),
-           "{\"session\":%u,\"cycle\":%u,\"cmd_id\":%u,\"action\":%u,\"stroke_x10\":%u,\"dose_x10\":%u,\"valid_ds\":%u}",
-           mb.Hreg(CMD_BASE + C_SESION), mb.Hreg(CMD_BASE + C_CICLO), id, accion,
-           mb.Hreg(CMD_BASE + C_CARRERA), mb.Hreg(CMD_BASE + C_DOSIS), mb.Hreg(CMD_BASE + C_VALID));
-  if (mqtt.connected()) mqtt.publish(T_CMD, js);
-  else Serial.println("[ORDEN] sin broker: no se pudo enviar al brazo");
+           "{\"session\":%u,\"cycle\":%u,\"cmd_id\":%u,\"action\":%u,\"valid_ds\":%u,\"token\":%lu}",
+           session, cycle, id, accion, valid, (unsigned long)armToken);
+  mqtt.publish(T_CMD, js, false);
 #endif
 }
 
@@ -325,7 +399,10 @@ void armEmulatorTask() {
     if (el >= EMU_ACTION_MS) {
       armBusy = false;
       armDone = emuId;
-      Serial.printf("[EMU] accion terminada id=%u\n", emuId);
+      Serial.printf("[EMU] accion %u terminada id=%u\n", emuAction, emuId);
+      if (emuAction == 1) emuNext = 2;
+      else if (emuAction == 2) emuNext = 4;
+      else if (emuAction == 3) { emuNext = 0; emuReady = false; Serial.println("[EMU] ciclo terminado: rearme local necesario"); }
     }
   }
 #endif
@@ -433,7 +510,21 @@ void loop() {
   armEmulatorTask();
   motorTask();
 
-  bool online = (now - lastArmMsg) < 3000;
+  // heartbeat hacia el brazo (token vigente); el brazo falla si pasan 3 s sin uno coincidente
+#if !ARM_EMULATOR
+  if (mqtt.connected() && armStatusSeen && now - tProcHb >= 500) {
+    tProcHb = now;
+    char hbjs[48];
+    snprintf(hbjs, sizeof(hbjs), "{\"token\":%lu}", (unsigned long)armToken);
+    mqtt.publish(T_HB, hbjs, false);
+  }
+#endif
+
+  // online es falso hasta recibir un mensaje real del brazo
+  bool online = (ARM_EMULATOR || armStatusSeen) && (now - lastArmMsg) < 3000;
+  bool freshArm = armStatusSeen && (now - lastArmMsg) < ARM_STATUS_MAX_AGE_MS;
+  bool readyOut = ARM_EMULATOR ? emuReady : (freshArm && armReady);
+  uint16_t nextOut = ARM_EMULATOR ? emuNext : (freshArm ? armNext : 0);
   bool broker =
 #if ARM_EMULATOR
       true;
@@ -446,22 +537,24 @@ void loop() {
   mb.Ists(DI_IR_SOP, irRead(PIN_IR_SOPORTE));
   mb.Ists(DI_ONLINE, online);
   bool busy = armBusy || motorBusy;
-  bool fault = armFault || motorFault;
+  bool fault = armFault || motorFault || gwFault;
   uint16_t accepted = motorOrder ? motorId : armAccepted;
   uint16_t doneId = motorOrder ? motorDone : armDone;
   mb.Ists(DI_BUSY, busy);
   mb.Ists(DI_FAULT, fault);
   mb.Ists(DI_DONE, !busy && doneId != 0 && doneId == accepted);
   mb.Ists(DI_BROKER, broker);
+  mb.Ists(DI_READY, readyOut);
 
   // ---- registros de estado hacia CODESYS
   mb.Hreg(HR_ARM_HB, armHb);
   mb.Hreg(HR_ACCEPTED, accepted);
-  mb.Hreg(HR_FAULTCODE, motorFault ? motorFaultCode : armFaultCode);
+  mb.Hreg(HR_FAULTCODE, motorFault ? motorFaultCode : (gwFault ? gwFaultCode : armFaultCode));
   mb.Hreg(HR_ETA, armEta);
   mb.Hreg(HR_ESP_HB, espHb);
   mb.Hreg(HR_RSSI, WiFi.status() == WL_CONNECTED ? (uint16_t)abs(WiFi.RSSI()) : 0);
   mb.Hreg(HR_DONECMD, doneId);
+  mb.Hreg(HR_NEXT, nextOut);
 
   // ---- ordenes del PLC
   bool nuevo = mb.Coil(CO_NUEVO);
@@ -474,6 +567,7 @@ void loop() {
     motorStop("abort");
 #if ARM_EMULATOR
     armBusy = false;
+    emuReady = false;          // como el brazo real, tras un abort hay que rearmar en local
 #endif
   }
   if (resetC && !prevReset) {
@@ -483,6 +577,12 @@ void loop() {
     armFaultCode = 0;
     motorFault = false;
     motorFaultCode = 0;
+    gwFault = false;
+    gwFaultCode = 0;
+#if ARM_EMULATOR
+    emuReady = true;           // solo emulador: simula el rearme local (ARM WORK + AUTO ENABLE)
+    emuNext = 1;
+#endif
   }
   prevNuevo = nuevo; prevAbort = abortC; prevReset = resetC;
 
@@ -496,6 +596,7 @@ void loop() {
     motorStop("watchdog");
 #if ARM_EMULATOR
     armBusy = false;
+    emuReady = false;
 #endif
   }
 
@@ -524,6 +625,7 @@ void loop() {
     Serial.printf("[FC] FC2=%lu FC3=%lu FC15=%lu FC16=%lu | ultima escritura: FC%u dir=%u cant=%u\n",
                   (unsigned long)cntFc[2], (unsigned long)cntFc[3], (unsigned long)cntFc[15], (unsigned long)cntFc[16],
                   lastWrFc, lastWrAddr, lastWrCount);
+    Serial.printf("[ARM] online=%d ready=%d next=%u token=%lu\n", online, readyOut, nextOut, (unsigned long)armToken);
     Serial.printf("[%lus] IR sop=%d | online=%d busy=%d | PLC estado=%u hb=%u | ESP hb=%u | WiFi=%s\n",
                   now / 1000, irRead(PIN_IR_SOPORTE), online, busy,
                   mb.Hreg(CMD_BASE + C_PLC_ESTADO), plcHb, espHb,

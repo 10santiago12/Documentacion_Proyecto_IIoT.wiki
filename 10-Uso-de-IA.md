@@ -17,6 +17,7 @@ El equipo definió el alcance y las decisiones de diseño; la IA produjo borrado
 | Comunicaciones | **Modbus TCP** entre CODESYS y el ESP32 de proceso; **MQTT** entre los dos ESP32 |
 | Sensores y pines | Un IR en el pin 22 (soporte); motor de la jeringa en el pin 18; servos del brazo en los pines 13, 27, 25, 33, 32 y 4 |
 | Red | Hotspot del celular (`Celular`) |
+| Integración con el brazo | CODESYS manda la secuencia 1 → 2 → 5 (motor local) → 4 → 3; el contrato MQTT con token y latido lo define el firmware del brazo |
 | Alcance | El PLC debe quedar listo para conectar y configurar; el firmware del brazo lo desarrolla otra persona del equipo |
 | Documentación | Wiki de GitHub (no dentro de los archivos del repositorio) y artículo IEEE en inglés con las fotos del montaje |
 

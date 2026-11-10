@@ -11,11 +11,11 @@ TYPE E_Estado :
     ST_LISTO            := 10,
     ST_TOMAR_TUBO       := 20,
     ST_LLEVAR_A_SOPORTE := 30,
-    ST_DEJAR_TUBO       := 40,
+    ST_ALINEAR_TUBO       := 40,
     ST_DOSIFICAR        := 50,
     ST_VERIFICAR        := 60,
-    ST_RECOGER          := 70,
-    ST_DEVOLVER         := 80,
+    ST_CONFIRMAR_DOSIS          := 70,
+    ST_LLEVAR_A_SALIDA         := 80,
     ST_COMPLETO         := 100,
     ST_FALLO            := 900,
     ST_PARO             := 910
@@ -26,17 +26,15 @@ END_TYPE
 ## E_Accion
 
 ```iecst
-// Codigo de accion enviado al ESP32 del brazo (registro Mb_Cmd_Accion)
+// Codigo de accion que CODESYS escribe en Mb_Cmd_Accion. Secuencia: 1 -> 2 -> 5 (motor local) -> 4 -> 3
 TYPE E_Accion :
 (
     ACC_NINGUNA   := 0,
-    ACC_HOME      := 1,
-    ACC_TOMAR     := 2,
-    ACC_LLEVAR    := 3,
-    ACC_DEJAR     := 4,
-    ACC_DOSIFICAR := 5,
-    ACC_RECOGER   := 6,
-    ACC_DEVOLVER  := 7
+    ACC_FASE1     := 1,  // brazo: acercarse al tubo y cerrar la pinza
+    ACC_FASE2     := 2,  // brazo: llevar el tubo bajo la jeringa (pinza igual)
+    ACC_FASE3     := 3,  // brazo: llevar el tubo al segundo soporte y cambiar la pinza
+    ACC_CONFIRMA  := 4,  // confirmacion de que termino la dosificacion; el brazo NO se mueve
+    ACC_DOSIFICAR := 5   // motor de la jeringa: la ejecuta el ESP32 de proceso, no se envia al brazo
 ) UINT;
 END_TYPE
 ```
@@ -94,6 +92,8 @@ STRUCT
     Hb_Esp      : WORD;   // latido del ESP32 de proceso
     RSSI        : WORD;
     DoneCmd     : WORD;
+    Ready       : BOOL;   // brazo habilitado en local (ready del firmware del brazo)
+    NextAction  : WORD;   // siguiente accion permitida por el brazo (1, 2, 4, 3 o 0)
 END_STRUCT
 END_TYPE
 ```
@@ -122,7 +122,7 @@ VAR_GLOBAL
     Cfg_T_Init              : TIME := T#8S;    // limite de autochequeo antes de alarma
     Cfg_T_Aceptar           : TIME := T#3S;    // el brazo debe aceptar la orden en este tiempo
     Cfg_T_Accion            : TIME := T#60S;   // tiempo maximo de una accion del brazo
-    Cfg_T_VerifIR           : TIME := T#4S;    // tiempo para ver el cambio esperado en un IR
+    Cfg_T_VerifIR           : TIME := T#8S;    // tiempo para ver el cambio esperado en un IR
     Cfg_T_PreMotor          : TIME := T#3S;    // espera con el tubo detectado antes de activar el motor
     Cfg_T_Goteo             : TIME := T#5S;    // espera de goteo antes de verificar
     Cfg_T_Confirma          : TIME := T#60S;   // tiempo maximo para confirmacion del operador
@@ -179,6 +179,7 @@ VAR_GLOBAL
     Hmi_SimIR_Sop       : BOOL := FALSE;  // tubo presente en soporte
     Hmi_SimFalla        : BOOL;           // inyectar falla en el brazo simulado
     Hmi_SimComLoss      : BOOL;           // simular perdida de comunicacion
+    Hmi_SimHabilitar    : BOOL;           // simular el rearme local del brazo (ARM WORK + AUTO ENABLE)
 END_VAR
 ```
 
@@ -218,6 +219,7 @@ VAR_GLOBAL
     // --- interfaz estados <-> comando ---
     Proc_Abortar    : BOOL;
     Proc_ResetPulso : BOOL;
+    Proc_NuevoCiclo : BOOL;   // pulso: reinicia los IDs de orden al empezar un ciclo
     Cmd_Request     : BOOL;
     Cmd_Accion      : E_Accion;
     Cmd_Carrera_mm  : REAL;
@@ -240,7 +242,9 @@ VAR_GLOBAL
     Twin_PosHome      : BOOL;
     Twin_PosEst       : BOOL;
     Twin_PosSop       : BOOL;
+    Twin_PosSal       : BOOL;   // brazo en el segundo soporte
     // --- lamparas del HMI ---
+    Lamp_Habilitado   : BOOL;   // brazo habilitado en local
     Lamp_Motor        : BOOL;   // motor de la jeringa activo
     Lamp_Run          : BOOL;   // ciclo en movimiento
     Lamp_Listo        : BOOL;
@@ -429,16 +433,18 @@ CASE nCod OF
     2:  FUN_TxtFallo := 'Comunicacion perdida con el brazo';
     3:  FUN_TxtFallo := 'El brazo no acepto la orden a tiempo';
     4:  FUN_TxtFallo := 'Tiempo agotado esperando fin de accion del brazo';
-    5:  FUN_TxtFallo := 'El brazo reporto un fallo';
-    6:  FUN_TxtFallo := 'IR estandarte sigue viendo tubo: agarre no verificado';
+    5:  FUN_TxtFallo := 'El brazo o el ESP32 reporto un fallo (ver codigo del brazo)';
+    6:  FUN_TxtFallo := 'IR estandarte sigue viendo tubo (solo si se instala ese IR)';
     7:  FUN_TxtFallo := 'IR soporte no detecta el tubo: no se dosifica';
     8:  FUN_TxtFallo := 'Tubo perdido del soporte durante la dosificacion';
-    9:  FUN_TxtFallo := 'IR soporte sigue viendo tubo: retiro no verificado';
+    9:  FUN_TxtFallo := 'IR soporte sigue viendo tubo: el tubo no salio de la jeringa';
     10: FUN_TxtFallo := 'IR estandarte no detecta el tubo devuelto';
     11: FUN_TxtFallo := 'Dosis o carrera invalida';
     12: FUN_TxtFallo := 'Sin confirmacion del operador a tiempo';
     13: FUN_TxtFallo := 'Respuesta del brazo inesperada (ID de orden distinto)';
     14: FUN_TxtFallo := 'Paro solicitado por el operador';
+    20: FUN_TxtFallo := 'ESP32: orden de motor sin tubo en el IR';
+    21: FUN_TxtFallo := 'ESP32: orden rechazada (brazo no habilitado, fuera de secuencia o sin estado)';
 ELSE
     FUN_TxtFallo := 'Fallo desconocido';
 END_CASE
@@ -530,14 +536,20 @@ Hmi_Masa_g := LIMIT(0.0, Hmi_Masa_g, 50.0);
 
 ```iecst
 // SIMULADOR del ESP32 de proceso + brazo (solo si Cfg_Sim = TRUE).
-// Genera las mismas senales que llegarian por Modbus, para probar logica, HMI y gemelo sin hardware.
+// Genera las mismas senales que llegarian por Modbus, incluida la logica ready / next_action del brazo
+// (secuencia 1 -> 2 -> 4 -> 3; la accion 5 es el motor local), para probar sin hardware.
 PROGRAM PRG_Sim
 VAR
     tHb     : TON;
     tAct    : TON;
     rtNuevo : R_TRIG;
     rtAbort : R_TRIG;
+    rtHab   : R_TRIG;
+    rtRst   : R_TRIG;
     bRun    : BOOL;
+    bReady  : BOOL := TRUE;
+    bRej    : BOOL;
+    nNext   : WORD := 1;
     nId     : WORD;
     nAcc    : WORD;
     udRest  : UDINT;
@@ -562,32 +574,59 @@ SimEnt.Online := NOT Hmi_SimComLoss;
 SimEnt.Broker := NOT Hmi_SimComLoss;
 SimEnt.RSSI := 60;
 
-// sensores y fallas
-SimEnt.IR_Est := Hmi_SimIR_Est;
+// rearme local simulado del brazo (ARM WORK + AUTO ENABLE)
+rtHab(CLK := Hmi_SimHabilitar);
+rtRst(CLK := Mb_Cmd_Reset);
+IF rtHab.Q THEN
+    bReady := TRUE;
+    nNext := 1;
+    bRej := FALSE;
+END_IF
+IF rtRst.Q THEN
+    bRej := FALSE;
+END_IF
+SimEnt.Ready := bReady;
+SimEnt.NextAction := nNext;
+
+// sensores y fallas (solo hay IR en el soporte)
+SimEnt.IR_Est := FALSE;
 SimEnt.IR_Sop := Hmi_SimIR_Sop;
-SimEnt.Fault := Hmi_SimFalla;
+SimEnt.Fault := Hmi_SimFalla OR bRej;
 IF Hmi_SimFalla THEN
     SimEnt.FaultCode := 77;
+ELSIF bRej THEN
+    SimEnt.FaultCode := 21;
 ELSE
     SimEnt.FaultCode := 0;
 END_IF
 
-// parada
+// parada: como el brazo real, tras un abort hay que rearmar en local
 rtAbort(CLK := Mb_Cmd_Abort);
 IF rtAbort.Q THEN
     bRun := FALSE;
     tAct(IN := FALSE);
     SimEnt.Busy := FALSE;
+    bReady := FALSE;
 END_IF
 
-// aceptacion de ordenes (flanco del strobe)
+// aceptacion de ordenes (flanco del strobe): el brazo solo acepta la accion esperada
 rtNuevo(CLK := Mb_Cmd_Nuevo);
 IF rtNuevo.Q AND NOT bRun AND NOT Mb_Cmd_Abort AND NOT Hmi_SimComLoss AND NOT Hmi_SimFalla THEN
     nId := Mb_Cmd_Id;
     nAcc := Mb_Cmd_Accion;
-    SimEnt.AcceptedCmd := nId;
-    SimEnt.Busy := TRUE;
-    bRun := TRUE;
+    IF (nAcc = 5) OR (bReady AND (nAcc = nNext)) THEN
+        bRej := FALSE;
+        SimEnt.AcceptedCmd := nId;
+        IF nAcc = 4 THEN
+            SimEnt.DoneCmd := nId;      // confirmacion: no mueve el brazo
+            nNext := 3;
+        ELSE
+            SimEnt.Busy := TRUE;
+            bRun := TRUE;
+        END_IF
+    ELSE
+        bRej := TRUE;                   // fuera de secuencia o brazo no habilitado
+    END_IF
 END_IF
 
 // ejecucion simulada
@@ -601,14 +640,18 @@ IF bRun THEN
         SimEnt.Busy := FALSE;
         SimEnt.DoneCmd := nId;
         SimEnt.ETA_ds := 0;
-        IF Cfg_SimAutoIR THEN
-            CASE nAcc OF
-                2: Hmi_SimIR_Est := FALSE;   // tomar: el tubo sale del estandarte
-                4: Hmi_SimIR_Sop := TRUE;    // dejar: el tubo queda en el soporte
-                6: Hmi_SimIR_Sop := FALSE;   // recoger: el tubo sale del soporte
-                7: Hmi_SimIR_Est := TRUE;    // devolver: el tubo vuelve al estandarte
-            END_CASE
-        END_IF
+        CASE nAcc OF
+            1: nNext := 2;
+            2: nNext := 4;
+               IF Cfg_SimAutoIR THEN
+                   Hmi_SimIR_Sop := TRUE;    // el brazo deja el tubo bajo la jeringa
+               END_IF
+            3: nNext := 0;
+               bReady := FALSE;              // fin del ciclo: rearme local necesario
+               IF Cfg_SimAutoIR THEN
+                   Hmi_SimIR_Sop := FALSE;   // el tubo sale hacia el segundo soporte
+               END_IF
+        END_CASE
     END_IF
 END_IF
 ```
@@ -640,6 +683,8 @@ ELSE
     Ent.Hb_Esp      := Mb_Esp_Heartbeat;
     Ent.RSSI        := Mb_Esp_RSSI;
     Ent.DoneCmd     := Mb_Brazo_DoneCmd;
+    Ent.Ready       := Mb_Brazo_Ready;
+    Ent.NextAction  := Mb_Brazo_NextAction;
 END_IF
 
 fVigEsp(wValor := Ent.Hb_Esp, tTimeout := Cfg_T_Comm);
@@ -656,8 +701,10 @@ Uptime_s := UDINT_TO_REAL(TIME_TO_UDINT(TIME())) / 1000.0;
 
 ```iecst
 // MAQUINA DE ESTADOS DEL CICLO (IEC 61131-3, ST) - ver estados_control_plc.md
-//  0 INICIALIZAR  10 LISTO  20 TOMAR_TUBO  30 LLEVAR_A_SOPORTE  40 DEJAR_TUBO  50 DOSIFICAR
-// 60 VERIFICAR    70 RECOGER 80 DEVOLVER   100 COMPLETO        900 FALLO       910 PARO
+//  0 INICIALIZAR   10 LISTO            20 TOMAR_TUBO (brazo fase 1)   30 LLEVAR_A_SOPORTE (brazo fase 2)
+// 40 ALINEAR_TUBO  50 DOSIFICAR (motor)  60 VERIFICAR (goteo)           70 CONFIRMAR_DOSIS (accion 4, sin movimiento)
+// 80 LLEVAR_A_SALIDA (brazo fase 3)  100 COMPLETO  900 FALLO  910 PARO
+// Secuencia de ordenes: 1 -> 2 -> 5 (motor local) -> 4 -> 3. El PLC manda; el brazo solo valida con next_action.
 // Reglas: una orden por estado, confirmacion por IR/orden del brazo, sin avance automatico tras un fallo.
 PROGRAM PRG_Estados
 VAR
@@ -675,6 +722,7 @@ VAR
     tInit     : TON;
     tVerif    : TON;
     tPreMotor : TON;
+    bRdyPrev  : BOOL;
     tGoteo    : TON;
     rtInicio  : R_TRIG;
     rtParo    : R_TRIG;
@@ -707,7 +755,7 @@ Proc_ResetPulso := FALSE;
 
 // ---------------- 2) Masa medida por el operador (balanza externa) -> verificacion + regresion ----------------
 IF rtMasa.Q THEN
-    IF ((eEstado = ST_VERIFICAR) OR (eEstado = ST_RECOGER) OR (eEstado = ST_DEVOLVER) OR (eEstado = ST_COMPLETO))
+    IF ((eEstado = ST_VERIFICAR) OR (eEstado = ST_CONFIRMAR_DOSIS) OR (eEstado = ST_LLEVAR_A_SALIDA) OR (eEstado = ST_COMPLETO))
        AND (Hmi_Masa_g > 0.0) AND (Dosis_Set_ml > 0.0) THEN
         MasaMed_g := Hmi_Masa_g;
         rVolMed   := MasaMed_g / Cfg_Densidad_gml;
@@ -737,8 +785,8 @@ IF rtParo.Q AND (eEstado <> ST_PARO) THEN
 END_IF
 
 // ---------------- 4) Supervision durante movimiento ----------------
-bMov := (eEstado = ST_TOMAR_TUBO) OR (eEstado = ST_LLEVAR_A_SOPORTE) OR (eEstado = ST_DEJAR_TUBO)
-     OR (eEstado = ST_DOSIFICAR) OR (eEstado = ST_RECOGER) OR (eEstado = ST_DEVOLVER);
+bMov := (eEstado = ST_TOMAR_TUBO) OR (eEstado = ST_LLEVAR_A_SOPORTE) OR (eEstado = ST_ALINEAR_TUBO)
+     OR (eEstado = ST_DOSIFICAR) OR (eEstado = ST_CONFIRMAR_DOSIS) OR (eEstado = ST_LLEVAR_A_SALIDA);
 IF bMov THEN
     IF NOT Comm_ESP_OK THEN
         Fallo_Cod := 1;
@@ -784,7 +832,15 @@ ST_INICIALIZAR:
 ST_LISTO:
     IF bEntrada THEN
         Progreso_pct := 0.0;
-        sMsg := 'LISTO: ajuste la dosis y pulse INICIAR CICLO';
+        bRdyPrev := NOT (Ent.Ready AND (Ent.NextAction = 1));   // fuerza el mensaje inicial
+    END_IF
+    IF (Ent.Ready AND (Ent.NextAction = 1)) <> bRdyPrev THEN
+        bRdyPrev := Ent.Ready AND (Ent.NextAction = 1);
+        IF bRdyPrev THEN
+            sMsg := 'LISTO: ajuste la dosis y pulse INICIAR CICLO';
+        ELSE
+            sMsg := 'Brazo NO habilitado: ARM WORK + AUTO ENABLE en su consola';
+        END_IF
     END_IF
     IF rtInicio.Q THEN
         sMotivo := '';
@@ -793,6 +849,10 @@ ST_LISTO:
             sMotivo := 'sin comunicacion';
         ELSIF Ent.Fault OR Ent.Busy THEN
             sMotivo := 'brazo ocupado o con fallo';
+        ELSIF NOT Ent.Ready THEN
+            sMotivo := 'brazo no habilitado (ARM WORK + AUTO ENABLE)';
+        ELSIF Ent.NextAction <> 1 THEN
+            sMotivo := 'el brazo no esta en la fase 1';
         ELSIF (Hmi_Dosis_ml < Cfg_Dmin_ml) OR (Hmi_Dosis_ml > Cfg_Dmax_ml) THEN
             sMotivo := 'dosis fuera de rango';
         ELSIF (rCarrera <= 0.0) OR (rCarrera > Cfg_CarreraMax_mm) THEN
@@ -804,6 +864,7 @@ ST_LISTO:
         END_IF
         IF sMotivo = '' THEN
             Ciclo_Id := Ciclo_Id + 1;
+            Proc_NuevoCiclo := TRUE;
             Dosis_Set_ml := Hmi_Dosis_ml;
             Carrera_mm := rCarrera;
             Cmd_Carrera_mm := rCarrera;
@@ -826,19 +887,19 @@ ST_TOMAR_TUBO:
         bIssued := FALSE;
         bConfOK := NOT Cfg_ConfirmaOperador;
         tVerif(IN := FALSE);
-        sMsg := 'Tomando tubo del estandarte';
+        sMsg := 'Fase 1: acercando el brazo al tubo y cerrando la pinza';
         Progreso_pct := 12.0;
     END_IF
     IF rtConfAg.Q THEN
         bConfOK := TRUE;
     END_IF
     IF NOT bIssued THEN
-        Cmd_Accion := ACC_TOMAR;
+        Cmd_Accion := ACC_FASE1;
         Cmd_Done := FALSE;
         Cmd_Request := TRUE;
         bIssued := TRUE;
     ELSIF Cmd_Done THEN
-        sMsg := 'Verificando agarre: el IR del estandarte debe quedar libre';
+        sMsg := 'Fase 1 terminada: el agarre no se mide (confirme visualmente)';
         tVerif(IN := TRUE, PT := SEL(Cfg_ConfirmaOperador, Cfg_T_VerifIR, Cfg_T_Confirma));
         IF (IR_Est_Aus OR NOT Cfg_UsaIREstandarte) AND bConfOK THEN
             tVerif(IN := FALSE);
@@ -859,23 +920,23 @@ ST_LLEVAR_A_SOPORTE:
         bIssued := FALSE;
         bConfOK := NOT Cfg_ConfirmaOperador;
         tVerif(IN := FALSE);
-        sMsg := 'Llevando tubo al soporte de dosificacion';
+        sMsg := 'Fase 2: llevando el tubo bajo la jeringa';
         Progreso_pct := 25.0;
     END_IF
     IF rtConfPos.Q THEN
         bConfOK := TRUE;
     END_IF
     IF NOT bIssued THEN
-        Cmd_Accion := ACC_LLEVAR;
+        Cmd_Accion := ACC_FASE2;
         Cmd_Done := FALSE;
         Cmd_Request := TRUE;
         bIssued := TRUE;
     ELSIF Cmd_Done THEN
-        sMsg := 'Brazo en soporte: confirme la alineacion bajo la aguja';
+        sMsg := 'Fase 2 terminada: confirme la alineacion bajo la aguja';
         tVerif(IN := Cfg_ConfirmaOperador, PT := Cfg_T_Confirma);
         IF bConfOK THEN
             tVerif(IN := FALSE);
-            eEstado := ST_DEJAR_TUBO;
+            eEstado := ST_ALINEAR_TUBO;
         ELSIF tVerif.Q THEN
             tVerif(IN := FALSE);
             Fallo_Cod := 12;
@@ -883,29 +944,21 @@ ST_LLEVAR_A_SOPORTE:
         END_IF
     END_IF
 
-ST_DEJAR_TUBO:
+ST_ALINEAR_TUBO:
+    // No se envia ninguna orden: el brazo sostiene el tubo; el IR (pin 22) debe verlo bajo la jeringa
     IF bEntrada THEN
-        bIssued := FALSE;
         tVerif(IN := FALSE);
-        sMsg := 'Dejando tubo en el soporte';
+        sMsg := 'Verificando: el IR del soporte debe detectar el tubo bajo la jeringa';
         Progreso_pct := 38.0;
     END_IF
-    IF NOT bIssued THEN
-        Cmd_Accion := ACC_DEJAR;
-        Cmd_Done := FALSE;
-        Cmd_Request := TRUE;
-        bIssued := TRUE;
-    ELSIF Cmd_Done THEN
-        sMsg := 'Verificando: el IR del soporte debe detectar el tubo';
-        tVerif(IN := TRUE, PT := Cfg_T_VerifIR);
-        IF IR_Sop_Pres THEN
-            tVerif(IN := FALSE);
-            eEstado := ST_DOSIFICAR;
-        ELSIF tVerif.Q THEN
-            tVerif(IN := FALSE);
-            Fallo_Cod := 7;
-            eEstado := ST_FALLO;
-        END_IF
+    tVerif(IN := TRUE, PT := Cfg_T_VerifIR);
+    IF IR_Sop_Pres THEN
+        tVerif(IN := FALSE);
+        eEstado := ST_DOSIFICAR;
+    ELSIF tVerif.Q THEN
+        tVerif(IN := FALSE);
+        Fallo_Cod := 7;
+        eEstado := ST_FALLO;
     END_IF
 
 ST_DOSIFICAR:
@@ -966,28 +1019,44 @@ ST_VERIFICAR:
             sMsg := 'Registre la masa medida (balanza) y pulse REGISTRAR MASA';
         ELSE
             tGoteo(IN := FALSE);
-            eEstado := ST_RECOGER;
+            eEstado := ST_CONFIRMAR_DOSIS;
         END_IF
     END_IF
 
-ST_RECOGER:
+ST_CONFIRMAR_DOSIS:
+    // Accion 4: confirmacion de proceso al brazo (no mueve el brazo ni mide volumen); habilita su fase 3
     IF bEntrada THEN
         bIssued := FALSE;
-        tVerif(IN := FALSE);
-        sMsg := 'Recogiendo el tubo y retirandolo de la aguja';
+        sMsg := 'Confirmando al brazo que termino la dosificacion (sin movimiento)';
         Progreso_pct := 82.0;
     END_IF
     IF NOT bIssued THEN
-        Cmd_Accion := ACC_RECOGER;
+        Cmd_Accion := ACC_CONFIRMA;
         Cmd_Done := FALSE;
         Cmd_Request := TRUE;
         bIssued := TRUE;
     ELSIF Cmd_Done THEN
-        sMsg := 'Verificando: el IR del soporte debe quedar libre';
+        eEstado := ST_LLEVAR_A_SALIDA;
+    END_IF
+
+ST_LLEVAR_A_SALIDA:
+    IF bEntrada THEN
+        bIssued := FALSE;
+        tVerif(IN := FALSE);
+        sMsg := 'Fase 3: llevando el tubo al segundo soporte y cambiando la pinza';
+        Progreso_pct := 92.0;
+    END_IF
+    IF NOT bIssued THEN
+        Cmd_Accion := ACC_FASE3;
+        Cmd_Done := FALSE;
+        Cmd_Request := TRUE;
+        bIssued := TRUE;
+    ELSIF Cmd_Done THEN
+        sMsg := 'Verificando: el IR del soporte debe quedar libre (el tubo salio de la jeringa)';
         tVerif(IN := TRUE, PT := Cfg_T_VerifIR);
         IF IR_Sop_Aus THEN
             tVerif(IN := FALSE);
-            eEstado := ST_DEVOLVER;
+            eEstado := ST_COMPLETO;
         ELSIF tVerif.Q THEN
             tVerif(IN := FALSE);
             Fallo_Cod := 9;
@@ -995,35 +1064,10 @@ ST_RECOGER:
         END_IF
     END_IF
 
-ST_DEVOLVER:
-    IF bEntrada THEN
-        bIssued := FALSE;
-        tVerif(IN := FALSE);
-        sMsg := 'Devolviendo el tubo al estandarte';
-        Progreso_pct := 92.0;
-    END_IF
-    IF NOT bIssued THEN
-        Cmd_Accion := ACC_DEVOLVER;
-        Cmd_Done := FALSE;
-        Cmd_Request := TRUE;
-        bIssued := TRUE;
-    ELSIF Cmd_Done THEN
-        sMsg := 'Verificando: el IR del estandarte debe detectar el tubo';
-        tVerif(IN := TRUE, PT := Cfg_T_VerifIR);
-        IF IR_Est_Pres OR NOT Cfg_UsaIREstandarte THEN
-            tVerif(IN := FALSE);
-            eEstado := ST_COMPLETO;
-        ELSIF tVerif.Q THEN
-            tVerif(IN := FALSE);
-            Fallo_Cod := 10;
-            eEstado := ST_FALLO;
-        END_IF
-    END_IF
-
 ST_COMPLETO:
     IF bEntrada THEN
         Progreso_pct := 100.0;
-        sMsg := 'CICLO COMPLETO. Registre la masa (opcional) y pulse REARMAR';
+        sMsg := 'CICLO COMPLETO. Compruebe fisicamente la liberacion y rehabilite el brazo';
     END_IF
     IF rtReset.Q THEN
         eEstado := ST_LISTO;
@@ -1066,11 +1110,11 @@ CASE eEstado OF
     ST_LISTO:            sEstadoTxt := 'LISTO';
     ST_TOMAR_TUBO:       sEstadoTxt := 'TOMAR TUBO';
     ST_LLEVAR_A_SOPORTE: sEstadoTxt := 'LLEVAR A SOPORTE';
-    ST_DEJAR_TUBO:       sEstadoTxt := 'DEJAR TUBO';
+    ST_ALINEAR_TUBO:       sEstadoTxt := 'ALINEAR TUBO';
     ST_DOSIFICAR:        sEstadoTxt := 'DOSIFICAR';
     ST_VERIFICAR:        sEstadoTxt := 'VERIFICAR';
-    ST_RECOGER:          sEstadoTxt := 'RECOGER';
-    ST_DEVOLVER:         sEstadoTxt := 'DEVOLVER';
+    ST_CONFIRMAR_DOSIS:    sEstadoTxt := 'CONFIRMAR DOSIS';
+    ST_LLEVAR_A_SALIDA:    sEstadoTxt := 'LLEVAR A SALIDA';
     ST_COMPLETO:         sEstadoTxt := 'COMPLETO';
     ST_FALLO:            sEstadoTxt := 'FALLO';
     ST_PARO:             sEstadoTxt := 'PARO';
@@ -1103,6 +1147,12 @@ VAR
     tAct   : TON;
 END_VAR
 // ----- implementación -----
+// nuevo ciclo: los IDs vuelven a empezar (el brazo reinicia su ultimo ID al habilitarse en local)
+IF Proc_NuevoCiclo THEN
+    nCmdId := 0;
+    Proc_NuevoCiclo := FALSE;
+END_IF
+
 // Parada: cancela cualquier orden en curso y avisa al brazo
 IF Proc_Abortar THEN
     nEst := 0;
@@ -1234,26 +1284,19 @@ CASE eEstado OF
         Twin_Pos := 1;
         Twin_PinzaAbierta := NOT Cmd_Done;
         Twin_TuboEnPinza := Cmd_Done;
-    ST_LLEVAR_A_SOPORTE:
+    ST_LLEVAR_A_SOPORTE, ST_ALINEAR_TUBO, ST_DOSIFICAR, ST_VERIFICAR, ST_CONFIRMAR_DOSIS:
+        // el brazo sostiene el tubo bajo la jeringa durante la carga (pinza sin cambio)
         Twin_Pos := 2;
         Twin_PinzaAbierta := FALSE;
         Twin_TuboEnPinza := TRUE;
-    ST_DEJAR_TUBO:
-        Twin_Pos := 2;
+    ST_LLEVAR_A_SALIDA:
+        Twin_Pos := 3;
         Twin_PinzaAbierta := Cmd_Done;
         Twin_TuboEnPinza := NOT Cmd_Done;
-    ST_DOSIFICAR, ST_VERIFICAR:
-        Twin_Pos := 2;
+    ST_COMPLETO:
+        Twin_Pos := 3;
         Twin_PinzaAbierta := TRUE;
         Twin_TuboEnPinza := FALSE;
-    ST_RECOGER:
-        Twin_Pos := 2;
-        Twin_PinzaAbierta := NOT Cmd_Done;
-        Twin_TuboEnPinza := Cmd_Done;
-    ST_DEVOLVER:
-        Twin_Pos := 1;
-        Twin_PinzaAbierta := Cmd_Done;
-        Twin_TuboEnPinza := NOT Cmd_Done;
 ELSE
     Twin_Pos := 0;
     Twin_PinzaAbierta := FALSE;
@@ -1263,9 +1306,11 @@ END_CASE
 Twin_PosHome := (Twin_Pos = 0);
 Twin_PosEst  := (Twin_Pos = 1);
 Twin_PosSop  := (Twin_Pos = 2);
+Twin_PosSal  := (Twin_Pos = 3);
+Lamp_Habilitado := Ent.Ready;
 
-Lamp_Run    := (eEstado = ST_TOMAR_TUBO) OR (eEstado = ST_LLEVAR_A_SOPORTE) OR (eEstado = ST_DEJAR_TUBO)
-            OR (eEstado = ST_DOSIFICAR) OR (eEstado = ST_VERIFICAR) OR (eEstado = ST_RECOGER) OR (eEstado = ST_DEVOLVER);
+Lamp_Run    := (eEstado = ST_TOMAR_TUBO) OR (eEstado = ST_LLEVAR_A_SOPORTE) OR (eEstado = ST_ALINEAR_TUBO)
+            OR (eEstado = ST_DOSIFICAR) OR (eEstado = ST_VERIFICAR) OR (eEstado = ST_CONFIRMAR_DOSIS) OR (eEstado = ST_LLEVAR_A_SALIDA);
 Lamp_Motor  := (eEstado = ST_DOSIFICAR) AND Cmd_Busy;
 Lamp_Listo  := (eEstado = ST_LISTO);
 Lamp_Fallo  := (eEstado = ST_FALLO);
@@ -1278,7 +1323,7 @@ IF eEstado = ST_DOSIFICAR THEN
     ELSIF Cmd_Busy THEN
         Twin_Embolo_pct := 50.0;      // en curso (sin realimentacion de posicion real)
     END_IF
-ELSIF (eEstado = ST_VERIFICAR) OR (eEstado = ST_RECOGER) THEN
+ELSIF (eEstado = ST_VERIFICAR) OR (eEstado = ST_CONFIRMAR_DOSIS) THEN
     Twin_Embolo_pct := 100.0;
 ELSE
     Twin_Embolo_pct := 0.0;
@@ -1317,9 +1362,9 @@ IF eEstado <> ePrevLog THEN
     bDummy := FUN_PushEvt(CONCAT(sTiempo, CONCAT(CONCAT(CONCAT('Ciclo ', UDINT_TO_STRING(Ciclo_Id)), ': '),
                           CONCAT(CONCAT(sPrevTxt, ' > '), sEstadoTxt))));
     // al cerrar un ciclo (completo, fallo o paro) se guarda el registro
-    bCicloPrev := (ePrevLog = ST_TOMAR_TUBO) OR (ePrevLog = ST_LLEVAR_A_SOPORTE) OR (ePrevLog = ST_DEJAR_TUBO)
-               OR (ePrevLog = ST_DOSIFICAR) OR (ePrevLog = ST_VERIFICAR) OR (ePrevLog = ST_RECOGER)
-               OR (ePrevLog = ST_DEVOLVER);
+    bCicloPrev := (ePrevLog = ST_TOMAR_TUBO) OR (ePrevLog = ST_LLEVAR_A_SOPORTE) OR (ePrevLog = ST_ALINEAR_TUBO)
+               OR (ePrevLog = ST_DOSIFICAR) OR (ePrevLog = ST_VERIFICAR) OR (ePrevLog = ST_CONFIRMAR_DOSIS)
+               OR (ePrevLog = ST_LLEVAR_A_SALIDA);
     IF ((eEstado = ST_COMPLETO) OR (eEstado = ST_FALLO) OR (eEstado = ST_PARO)) AND bCicloPrev THEN
         Reg_HistIdx := Reg_HistIdx + 1;
         IF Reg_HistIdx > 20 THEN

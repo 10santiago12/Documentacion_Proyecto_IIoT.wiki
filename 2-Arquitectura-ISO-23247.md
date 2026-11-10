@@ -37,7 +37,7 @@ flowchart LR
 
 | Entidad ISO 23247 | En este proyecto |
 |---|---|
-| **OME** (elementos observables) | Brazo robótico, tubo, jeringa, estandarte, soporte |
+| **OME** (elementos observables) | Brazo robótico, tubo, jeringa con su motor, soporte bajo la jeringa y segundo soporte |
 | **Device Communication Entity** — recolección de datos | ESP32 de proceso: lee los IR y expone latidos y estado por Modbus |
 | **Device Communication Entity** — control de dispositivos | ESP32 del brazo ejecuta las órdenes; ESP32 de proceso las reenvía por MQTT |
 | **Digital Twin Entity** | CODESYS: estado del ciclo, variables `Twin_*`, regresión, registro |
@@ -52,7 +52,7 @@ flowchart LR
 |---|---|---|
 | PC con CODESYS 3.5 SP22 P3 | Maestro Modbus TCP, lógica, HMI | Disponible |
 | ESP32 de proceso | Servidor Modbus TCP, **un IR en el soporte (GPIO 22)** y el **motor de la jeringa (servo, GPIO 18)** | Firmware incluido (página 14) |
-| ESP32 del brazo | Servos (7), recibe órdenes por MQTT | Firmware por otra persona |
+| ESP32 del brazo | Servos (7 señales para 6 consignas), recibe órdenes por MQTT | Firmware prototipo (página 15) |
 | Sensores IR | FC-51 (activo en LOW en el proyecto de mandarinas) — verificar polaridad | Por probar |
 | Red | Hotspot del celular, SSID `Celular` | Disponible |
 
