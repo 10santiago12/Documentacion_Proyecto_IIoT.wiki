@@ -1,6 +1,6 @@
 # 15. Firmware del brazo y contrato de integración
 
-Archivo: `firmware/esp32_brazo_plc/esp32_brazo_plc.ino`, desarrollado por el equipo; **en operación con el banco real** (órdenes 1 y 2 ejecutadas desde CODESYS, página 8). La red y el broker se configuran en un `red_config.h` local que contiene credenciales y no se publica; la plantilla vacía está al final.
+Archivo: `firmware/esp32_brazo_plc/esp32_brazo_plc.ino`, desarrollado por el equipo; **en operación con el banco real** (secuencia completa ejecutada desde CODESYS, página 8). La red y el broker se configuran en un `red_config.h` local que contiene credenciales y no se publica; la plantilla vacía está al final.
 
 ## 15.1 Quién manda la secuencia
 
@@ -34,11 +34,11 @@ Base 13, hombro 27, codo 25, muñeca (inclinación) 33, muñeca (rotación) 32 y
 
 ## 15.5 Tiempos medidos y calculados
 
-Con incrementos ideales de 1° a 5,3°/s las fases durarían unos 12,5 s, 4,3 s y 11,5 s. Medidos con el banco real, desde que CODESYS envía la orden hasta el `done_cmd` del brazo: **fase 1 ≈ 16 s** y **fase 2 ≈ 5 s**; la fase 3 queda por medir. El PLC espera hasta 60 s por orden (`Cfg_T_Accion`) y añade una pausa de asentamiento de 4 s después de cada una.
+Con incrementos ideales de 1° a 5,3°/s las fases durarían unos 12,5 s, 4,3 s y 11,5 s. Medidos con el banco real, desde que CODESYS envía la orden hasta el `done_cmd` del brazo: **fase 1 ≈ 16 s**, **fase 2 ≈ 5 s** y **fase 3 ≈ 14 s**. El PLC espera hasta 60 s por orden (`Cfg_T_Accion`) y añade una pausa de asentamiento de 4 s después de cada una.
 
 ## 15.6 Pruebas
 
-**Hechas con el banco real:** arranque desarmado (`ready = 0`), habilitación local (`ARM WORK` y `AUTO ENABLE`), órdenes 1 y 2 desde CODESYS con aceptación en menos de 1 s, actualización del token después de cada orden con el latido del proceso siguiéndolo, abort por latido del PLC congelado (el brazo pasa a fallo) y rearme local posterior. **Por completar:** secuencia completa 1/2/5/4/3 sin interrupciones, orden fuera de secuencia, ID duplicado, sesión o ciclo incorrectos, pérdida del broker durante una fase y validación física del agarre y la liberación. La interpolación no comprueba todos los choques.
+**Hechas con el banco real:** arranque desarmado (`ready = 0`), habilitación local (`ARM WORK` y `AUTO ENABLE`), secuencia completa 1/2/5/4/3 desde CODESYS varias veces, con aceptación en menos de 1 s, actualización del token después de cada orden con el latido del proceso siguiéndolo, abort por latido del PLC congelado (el brazo pasa a fallo) y rearme local posterior. **En curso:** orden fuera de secuencia, ID duplicado, sesión o ciclo incorrectos, pérdida del broker durante una fase y validación física del agarre y la liberación. La interpolación no comprueba todos los choques.
 
 ## 15.7 Código fuente (sin credenciales)
 

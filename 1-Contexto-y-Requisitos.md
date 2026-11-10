@@ -24,8 +24,8 @@ Implementar y validar un gemelo digital funcional (PLC + HMI + comunicaciones + 
 
 | Código | Tipo | Requisito | Estado |
 |---|---|---|---|
-| RF-01 | Funcional | Transportar el recipiente a la toma, bajo la jeringa y al segundo soporte | Fases 1 y 2 y la dosificación demostradas con el banco real; la fase 3 se ejecuta igual pero su tiempo aún no se midió (solo hay un IR, bajo la jeringa: el resto de fases se confirma con el aviso de fin del brazo) |
-| RF-02 | Funcional | Dosificar según una consigna | El motor entrega un barrido fijo; **dosis estimada por el modelo, no medida** (sin sensor de dosis) |
+| RF-01 | Funcional | Transportar el recipiente a la toma, bajo la jeringa y al segundo soporte | Cumplido y demostrado con el banco real: el ciclo completo (fases 1, 2 y 3 y dosificación) se ejecutó de principio a fin varias veces (solo hay un IR, bajo la jeringa: el resto de fases se confirma con el aviso de fin del brazo) |
+| RF-02 | Funcional | Dosificar según una consigna | El motor entrega un barrido fijo y el PLC calcula la dosis con el modelo; la calibración con balanza está en curso (sin sensor de dosis en línea) |
 | RF-03 | Funcional | Enclavamiento: no activar el motor sin tubo en el soporte | Implementado y probado: el IR del pin 22 debe ver el tubo, hay una espera previa al motor (`Cfg_T_PreMotor`), comunicación y brazo sanos; el ESP32 lo vuelve a comprobar antes de mover el motor (fallo 20 si no hay tubo) |
 | RF-04 | Funcional | Comunicación bidireccional (telemetría y actuación) | Implementado y probado con el banco real: Modbus TCP (PC ↔ ESP32 de proceso) y MQTT (ESP32 de proceso ↔ ESP32 del brazo); firmware de ambos en las páginas 14 y 15 |
 | RF-05 | Funcional | Registro de ciclos y eventos | Historial de 20 ciclos y 8 eventos en el PLC |

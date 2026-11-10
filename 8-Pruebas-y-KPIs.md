@@ -17,9 +17,10 @@
 | Abort por latido del PLC congelado | **Hecho**: al detenerse el runtime a mitad del ciclo, el ESP32 publicó el abort 5 s después y el brazo pasó a fallo sin movimientos descontrolados |
 | Rearme después de un fallo (abort/reset y habilitación local del brazo) | **Hecho**: el brazo vuelve a `ready = 1` y el PLC a LISTO |
 | Ciclo completo contra un servidor Modbus de prueba (secuencia 1 → 2 → 5 → 4 → 3, estado COMPLETO) | **Hecho** |
-| Ciclo completo con el banco real hasta COMPLETO (órdenes 4 y 3, y registro final) | **En curso**: ya se ejecutaron las órdenes 1, 2 y 5; falta la secuencia completa sin interrupciones |
-| Tiempo de la fase 3 | **Por medir** |
-| Exactitud de dosis | **Por medir** (requiere calibración con balanza externa) |
+| Ciclo completo con el banco real: órdenes 1 → 2 → 5 (motor local) → 4 → 3 hasta el fin del ciclo | **Hecho**: 5 secuencias completas registradas (02:41, 02:45, 02:52, 09:18 y 09:27); al terminar el brazo queda en `ready = 0` y `next_action = 0` |
+| Orden 3 (fase 3) enviada por CODESYS y ejecutada por el brazo | **Hecho**: aceptada en menos de 1 s, terminada en unos **14 s** |
+| Orden 4 (confirmación de la dosis, sin movimiento) | **Hecho**: aceptada y terminada al instante |
+| Exactitud de dosis | **Parcial, en calibración** (barrido del motor y modelo carrera → volumen, con balanza externa) |
 
 ### Hallazgos de las pruebas y ajustes realizados
 
@@ -44,7 +45,7 @@
 | P7 | Registrar masa 3 veces | Regresión ajustada (A, B, R²) |
 | P8 | Real: latidos Modbus | `Comm_ESP_OK` y `Comm_Brazo_OK` en verde (**Hecho**); fallo al desconectar el ESP32 |
 | P9 | Real: IR con tubo presente/ausente/reflejos | Lectura estable y polaridad correcta |
-| P10 | Real: ciclo completo supervisado | Transiciones según lo diseñado (órdenes 1, 2 y 5 **hechas**; falta el cierre del ciclo) |
+| P10 | Real: ciclo completo supervisado | Transiciones según lo diseñado (**Hecho**, varias veces) |
 | P11 | Arranque con el brazo desarmado | `ready = 0`; INICIAR rechazado con el mensaje de brazo no habilitado |
 | P12 | Orden fuera de secuencia, ID duplicado, sesión/ciclo o token incorrectos | El ESP32 o el brazo la rechazan; no hay movimiento |
 | P13 | Pérdida de broker o latido durante una fase | El brazo falla a los 3 s y no reanuda solo (la caída del PLC con la orden en curso provocó el abort y el fallo del brazo, **hecho**) |
@@ -56,8 +57,8 @@
 
 | KPI | Definición | Meta | Medido |
 |---|---|---|---|
-| Éxito de ciclo | Ciclos completos / iniciados | ≥ 90 % | por medir (hasta ahora no hay ciclos completos con el banco real) |
-| Error de dosis | \|V_medido − V_consigna\| / V_consigna | ≤ 5 % | pendiente |
+| Éxito de ciclo | Ciclos completos / iniciados | ≥ 90 % | 5 secuencias completas en 8 inicios registrados; los otros 3 se interrumpieron con un abort |
+| Error de dosis | \|V_medido − V_consigna\| / V_consigna | ≤ 5 % | en calibración |
 | Latencia de orden | Orden → `AcceptedCmd` | < 1 s | **< 1 s** en las órdenes 1 y 2 (resolución del registro: 1 s) |
-| Detección de fallos | Fallos inyectados detectados / inyectados | 100 % | pendiente |
-| Duración de ciclo | Tiempo de INICIAR a COMPLETO | informativo | fase 1 ≈ 16 s, fase 2 ≈ 5 s; resto por medir |
+| Detección de fallos | Fallos inyectados detectados / inyectados | 100 % | parcial: abort por latido del PLC detenido y rearme verificados; el resto, en curso |
+| Duración de ciclo | Tiempo de INICIAR a COMPLETO | informativo | fase 1 ≈ 16 s, fase 2 ≈ 5 s, fase 3 ≈ 14 s; entre la fase 2 y la orden 4 (alineación, espera previa, motor y goteo) ≈ 33 s; desde la orden 1 hasta el fin de la fase 3 ≈ 70 s |
