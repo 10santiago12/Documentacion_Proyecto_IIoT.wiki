@@ -51,7 +51,7 @@ flowchart LR
 | Elemento | Detalle | Estado |
 |---|---|---|
 | PC con CODESYS 3.5 SP22 P3 | Maestro Modbus TCP, lógica, HMI | Disponible |
-| ESP32 de proceso | Servidor Modbus TCP, **un IR en el soporte (GPIO 22)** y el **motor de la jeringa (servo, GPIO 18)** | Firmware por otra persona |
+| ESP32 de proceso | Servidor Modbus TCP, **un IR en el soporte (GPIO 22)** y el **motor de la jeringa (servo, GPIO 18)** | Firmware incluido (página 14) |
 | ESP32 del brazo | Servos (7), recibe órdenes por MQTT | Firmware por otra persona |
 | Sensores IR | FC-51 (activo en LOW en el proyecto de mandarinas) — verificar polaridad | Por probar |
 | Red | Hotspot del celular, SSID `Celular` | Disponible |
@@ -63,5 +63,5 @@ flowchart LR
 | Bloque | Responsable de la lógica |
 |---|---|
 | Secuencia, enclavamientos, fallos, regresión, HMI | **CODESYS** (este repositorio) |
-| Servidor Modbus, lectura de IR, puente Modbus↔MQTT | Firmware del ESP32 de proceso (otra persona) |
-| Control de servos, cinemática, ejecución de acciones | Firmware del ESP32 del brazo (otra persona) |
+| Servidor Modbus, lectura de IR, motor de la jeringa, puente Modbus↔MQTT | Firmware del ESP32 de proceso (página 14) |
+| Control de servos del brazo, cinemática, ejecución de acciones | Firmware del ESP32 del brazo (desarrollado por otra persona del equipo) |

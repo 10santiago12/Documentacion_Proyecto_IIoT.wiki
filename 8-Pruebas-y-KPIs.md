@@ -6,9 +6,12 @@
 |---|---|
 | Compilación del proyecto CODESYS | **Hecho**: 0 errores, 0 advertencias |
 | Importación del mapa Modbus (4 canales, 36 variables) | **Hecho** (se recompila y se reexporta sin errores) |
-| Ejecución en runtime (modo simulación) | **Pendiente**: requiere iniciar sesión en el runtime Control Win |
-| Comunicación Modbus con el ESP32 real | **Pendiente** (firmware por otra persona) |
-| Lectura de IR con el tubo real | **Pendiente** |
+| Firmware del ESP32 de proceso: compilación y carga | **Hecho** |
+| Mapa Modbus y handshake de órdenes con un cliente de prueba desde el PC (`test_modbus.py`) | **Hecho**: órdenes aceptadas y terminadas de forma repetida |
+| Acción de motor por Modbus: rechazo sin tubo (fallo 20) | **Hecho** |
+| Acción de motor por Modbus con tubo en el IR (barrido y presión de la jeringa) | **Hecho**, observado por el equipo |
+| Lectura del IR con el tubo real | **Hecho** (cambia al acercar el tubo); falta caracterizar reflejos y oclusión por el brazo |
+| Integración del maestro Modbus de CODESYS con el ESP32 | **En verificación** |
 | Ciclo completo con el brazo | **Pendiente** |
 | Exactitud de dosis | **Pendiente** (requiere calibración con balanza externa) |
 

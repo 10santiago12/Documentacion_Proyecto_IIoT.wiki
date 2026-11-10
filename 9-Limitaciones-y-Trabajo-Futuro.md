@@ -7,7 +7,7 @@
 * **Sin realimentación de posición ni agarre:** el PLC se apoya en lo que informa el brazo y en los IR. Un IR no confirma agarre ni posición.
 * **Paro:** el PARO del HMI es lógico, no es un paro de emergencia. Cortar la potencia puede hacer caer el brazo. El comportamiento físico ante paro no está verificado.
 * **Parámetros supuestos:** diámetro interior de la jeringa (12 mm), carrera máxima (45 mm), posiciones de las estaciones, capacidad del tubo.
-* **Firmware:** el contrato Modbus/MQTT de este proyecto lo implementa el firmware de los dos ESP32 (a cargo de otra persona) y debe probarse con el PLC.
+* **Firmware:** el del ESP32 de proceso está incluido (página 14); el del brazo lo desarrolla otra persona del equipo y debe cumplir el contrato MQTT de la página 3. La integración del maestro Modbus de CODESYS con la placa está en verificación.
 * **Gemelo:** esquema de estados; no hay modelo 3D sincronizado en CODESYS.
 * **Sin cifrado ni autenticación** en Modbus TCP ni MQTT: solo red local de prueba.
 * **Retención:** las muestras de regresión usan memoria retentiva; no se probó su persistencia.

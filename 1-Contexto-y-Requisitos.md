@@ -27,7 +27,7 @@ Implementar y validar un gemelo digital funcional (PLC + HMI + comunicaciones + 
 | RF-01 | Funcional | Transportar el recipiente entre estandarte y soporte y devolverlo | Lógica implementada; falta demostración física (el estandarte no tiene sensor: la toma y la devolución se confirman con el aviso de fin del brazo) |
 | RF-02 | Funcional | Dosificar según una consigna | El motor entrega un barrido fijo; **dosis estimada por el modelo, no medida** (sin sensor de dosis) |
 | RF-03 | Funcional | Enclavamiento: no activar el motor sin tubo en el soporte | Implementado (IR del pin 22 estable 3 s + comunicación + brazo sano; el ESP32 lo vuelve a comprobar antes de mover el motor) |
-| RF-04 | Funcional | Comunicación bidireccional (telemetría y actuación) | Contrato Modbus y MQTT definido; firmware a cargo de otra persona |
+| RF-04 | Funcional | Comunicación bidireccional (telemetría y actuación) | Contrato Modbus y MQTT definido; firmware del ESP32 de proceso incluido (página 14); el del brazo lo desarrolla otra persona |
 | RF-05 | Funcional | Registro de ciclos y eventos | Historial de 20 ciclos y 8 eventos en el PLC |
 | RF-06 | Funcional | Función de IA | Regresión lineal por mínimos cuadrados |
 | RNF-01 | No funcional | Fallo de comunicación o respuesta inesperada detiene la secuencia | Implementado (latidos, timeouts, IDs) |
