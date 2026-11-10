@@ -473,11 +473,12 @@ FUN_PushEvt := TRUE;
 
 ```iecst
 // PROGRAMA PRINCIPAL - Control del banco de dosificacion (brazo + jeringa)
-// Orden: simulador -> entradas -> estados -> comando -> salidas -> gemelo -> registro
+// Orden: desempaquetar Modbus -> ajustes HMI -> simulador -> entradas -> estados -> comando -> salidas -> gemelo -> registro -> empaquetar Modbus
 PROGRAM PLC_PRG
 VAR
 END_VAR
 // ----- implementación -----
+PRG_MbIn();
 PRG_HmiAjustes();
 PRG_Sim();
 PRG_ComIn();
@@ -486,6 +487,76 @@ PRG_Comando();
 PRG_ComOut();
 PRG_Gemelo();
 PRG_Registro();
+PRG_MbOut();
+```
+
+## PRG_MbIn
+
+```iecst
+// GENERADO desde _build/modbus_map.py. Desempaqueta los bytes leidos por Modbus (FC02) en variables logicas.
+// Banderas = bits del byte 0; cada palabra = 2 bytes consecutivos en little-endian.
+PROGRAM PRG_MbIn
+VAR
+END_VAR
+// ----- implementación -----
+Mb_Reserva_DI0 := Mb_RdB0.0;
+Mb_IR_Soporte := Mb_RdB0.1;
+Mb_Brazo_Online := Mb_RdB0.2;
+Mb_Brazo_Busy := Mb_RdB0.3;
+Mb_Brazo_Fault := Mb_RdB0.4;
+Mb_Brazo_Done := Mb_RdB0.5;
+Mb_Broker_OK := Mb_RdB0.6;
+Mb_Brazo_Ready := Mb_RdB0.7;
+Mb_Brazo_Heartbeat := SHL(BYTE_TO_WORD(Mb_RdB2), 8) OR BYTE_TO_WORD(Mb_RdB1);
+Mb_Brazo_AcceptedCmd := SHL(BYTE_TO_WORD(Mb_RdB4), 8) OR BYTE_TO_WORD(Mb_RdB3);
+Mb_Brazo_FaultCode := SHL(BYTE_TO_WORD(Mb_RdB6), 8) OR BYTE_TO_WORD(Mb_RdB5);
+Mb_Brazo_ETA_ds := SHL(BYTE_TO_WORD(Mb_RdB8), 8) OR BYTE_TO_WORD(Mb_RdB7);
+Mb_Esp_Heartbeat := SHL(BYTE_TO_WORD(Mb_RdB10), 8) OR BYTE_TO_WORD(Mb_RdB9);
+Mb_Esp_RSSI := SHL(BYTE_TO_WORD(Mb_RdB12), 8) OR BYTE_TO_WORD(Mb_RdB11);
+Mb_Brazo_DoneCmd := SHL(BYTE_TO_WORD(Mb_RdB14), 8) OR BYTE_TO_WORD(Mb_RdB13);
+Mb_Brazo_NextAction := SHL(BYTE_TO_WORD(Mb_RdB16), 8) OR BYTE_TO_WORD(Mb_RdB15);
+```
+
+## PRG_MbOut
+
+```iecst
+// GENERADO desde _build/modbus_map.py. Empaqueta las variables logicas en los bytes que se escriben por Modbus (FC15).
+PROGRAM PRG_MbOut
+VAR
+END_VAR
+// ----- implementación -----
+Mb_WrB0.0 := Mb_Cmd_Nuevo;
+Mb_WrB0.1 := Mb_Cmd_Abort;
+Mb_WrB0.2 := Mb_Cmd_Reset;
+Mb_WrB0.3 := Mb_PLC_Run;
+Mb_WrB0.4 := Mb_Paro_Activo;
+Mb_WrB0.5 := Mb_Reserva_C5;
+Mb_WrB0.6 := Mb_Reserva_C6;
+Mb_WrB0.7 := Mb_Reserva_C7;
+Mb_WrB1 := WORD_TO_BYTE(Mb_Cmd_Id AND 16#00FF);
+Mb_WrB2 := WORD_TO_BYTE(SHR(Mb_Cmd_Id, 8));
+Mb_WrB3 := WORD_TO_BYTE(Mb_Cmd_Accion AND 16#00FF);
+Mb_WrB4 := WORD_TO_BYTE(SHR(Mb_Cmd_Accion, 8));
+Mb_WrB5 := WORD_TO_BYTE(Mb_Cmd_CicloId AND 16#00FF);
+Mb_WrB6 := WORD_TO_BYTE(SHR(Mb_Cmd_CicloId, 8));
+Mb_WrB7 := WORD_TO_BYTE(Mb_Cmd_ValidDs AND 16#00FF);
+Mb_WrB8 := WORD_TO_BYTE(SHR(Mb_Cmd_ValidDs, 8));
+Mb_WrB9 := WORD_TO_BYTE(Mb_Cmd_Carrera_x10 AND 16#00FF);
+Mb_WrB10 := WORD_TO_BYTE(SHR(Mb_Cmd_Carrera_x10, 8));
+Mb_WrB11 := WORD_TO_BYTE(Mb_Cmd_Dosis_x10 AND 16#00FF);
+Mb_WrB12 := WORD_TO_BYTE(SHR(Mb_Cmd_Dosis_x10, 8));
+Mb_WrB13 := WORD_TO_BYTE(Mb_PLC_Heartbeat AND 16#00FF);
+Mb_WrB14 := WORD_TO_BYTE(SHR(Mb_PLC_Heartbeat, 8));
+Mb_WrB15 := WORD_TO_BYTE(Mb_PLC_Estado AND 16#00FF);
+Mb_WrB16 := WORD_TO_BYTE(SHR(Mb_PLC_Estado, 8));
+Mb_WrB17 := WORD_TO_BYTE(Mb_PLC_Alarmas AND 16#00FF);
+Mb_WrB18 := WORD_TO_BYTE(SHR(Mb_PLC_Alarmas, 8));
+Mb_WrB19 := WORD_TO_BYTE(Mb_PLC_Resultado AND 16#00FF);
+Mb_WrB20 := WORD_TO_BYTE(SHR(Mb_PLC_Resultado, 8));
+Mb_WrB21 := WORD_TO_BYTE(Mb_PLC_DosisEst_x10 AND 16#00FF);
+Mb_WrB22 := WORD_TO_BYTE(SHR(Mb_PLC_DosisEst_x10, 8));
+Mb_WrB23 := WORD_TO_BYTE(Mb_PLC_Sesion AND 16#00FF);
+Mb_WrB24 := WORD_TO_BYTE(SHR(Mb_PLC_Sesion, 8));
 ```
 
 ## PRG_HmiAjustes

@@ -5,13 +5,14 @@
 | Verificación | Estado |
 |---|---|
 | Compilación del proyecto CODESYS | **Hecho**: 0 errores, 0 advertencias |
-| Importación del mapa Modbus (4 canales, 36 variables) | **Hecho** (se recompila y se reexporta sin errores) |
+| Importación del mapa Modbus (2 canales por bits: lectura de 136 bits y escritura de 200 bits) | **Hecho** (se recompila y se reexporta sin errores) |
 | Firmware del ESP32 de proceso: compilación y carga | **Hecho** |
 | Mapa Modbus y handshake de órdenes con un cliente de prueba desde el PC (`test_modbus.py`) | **Hecho**: órdenes aceptadas y terminadas de forma repetida |
 | Acción de motor por Modbus: rechazo sin tubo (fallo 20) | **Hecho** |
 | Acción de motor por Modbus con tubo en el IR (barrido y presión de la jeringa) | **Hecho**, observado por el equipo |
 | Lectura del IR con el tubo real | **Hecho** (cambia al acercar el tubo); falta caracterizar reflejos y oclusión por el brazo |
-| Integración del maestro Modbus de CODESYS con el ESP32 | **En verificación** |
+| Ciclo completo en el runtime real de CODESYS contra un servidor Modbus de prueba que emula al ESP32 y al brazo (secuencia 1 → 2 → 5 → 4 → 3, estado COMPLETO) | **Hecho** |
+| Integración del maestro Modbus de CODESYS con el ESP32 real (mapa por bits) | **Pendiente** |
 | Firmware del brazo (`esp32_brazo_plc`): compilación | **Hecho** (con una plantilla vacía de configuración) |
 | Enlace MQTT proceso ↔ brazo, token, latido y secuencia 1 → 2 → 5 → 4 → 3 con hardware | **Pendiente** |
 | Ciclo completo con el brazo | **Pendiente** |

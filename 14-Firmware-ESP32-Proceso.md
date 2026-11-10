@@ -30,7 +30,7 @@ El movimiento del motor es el del sketch original (`motor.ino`), que se conserva
 
 ## 14.3 Diagnóstico
 
-Cada 3 s el monitor serie (115200) imprime el estado y, para depurar la comunicación con CODESYS: conexiones y desconexiones de clientes Modbus, tramas recibidas, peticiones por función (FC2, FC3, FC15, FC16) y la última escritura. En `firmware/` hay dos utilidades: `test_modbus.py` (cliente de prueba que lee el estado y envía una orden completa, por ejemplo `python test_modbus.py <IP> --orden 5`) y `leer_serial.py`.
+Cada 3 s el monitor serie (115200) imprime el estado y, para depurar la comunicación con CODESYS: conexiones y desconexiones de clientes Modbus, tramas recibidas, peticiones por función (FC2 y FC15) y la última escritura. En `firmware/` hay tres utilidades: `modbus_falso.py` (servidor Modbus que imita al ESP32 y al brazo para probar CODESYS sin placa), `test_modbus.py` (cliente de prueba que lee el estado y envía una orden completa, por ejemplo `python test_modbus.py <IP> --orden 5`) y `leer_serial.py`.
 
 ## 14.4 Código fuente
 
@@ -48,15 +48,18 @@ Cada 3 s el monitor serie (115200) imprime el estado y, para depurar la comunica
   - ARM_EMULATOR = 1: este ESP32 emula al brazo (acepta ordenes, queda "ocupado" unos segundos y
     responde "terminado") para probar CODESYS <-> ESP32 sin el brazo. Poner 0 con el brazo real.
 
-  MAPA MODBUS (debe coincidir con CODESYS: codesys/_build/modbus_map.py)
-  FC02 Discrete Inputs  0..7 : 0 (sin sensor, siempre 0), 1 IR_Soporte (GPIO 22), 2 Brazo_Online, 3 Brazo_Busy,
-                               4 Brazo_Fault, 5 Brazo_Done, 6 Broker_OK, 7 Brazo_Ready
-  FC03 Holding Regs     0..7 : 0 Brazo_Heartbeat, 1 AcceptedCmd, 2 FaultCode, 3 ETA_ds,
-                               4 Esp_Heartbeat, 5 RSSI, 6 DoneCmd, 7 Brazo_NextAction
-  FC15 Coils            0..7 : 0 Cmd_Nuevo, 1 Abort, 2 Reset, 3 PLC_Run, 4 Paro_Activo, 5..7 reserva
-  FC16 Holding Regs  100..111: 100 Cmd_Id, 101 Accion, 102 CicloId, 103 ValidDs, 104 Carrera_x10,
-                               105 Dosis_x10, 106 PLC_Heartbeat, 107 PLC_Estado, 108 Alarmas,
-                               109 Resultado, 110 DosisEst_x10, 111 Sesion
+  MAPA MODBUS POR BITS (debe coincidir con CODESYS: codesys/_build/modbus_map.py)
+  Solo se usan dos canales: lectura FC02 (136 bits) y escritura FC15 (200 bits), direccion 0.
+  Un valor de 16 bits = 16 bits consecutivos, bit menos significativo primero (palabra k = bits 8+16k .. 8+16k+15).
+  FC02 Discrete Inputs (estado que publica este ESP32)
+    banderas, bits 0..7 : 0 reserva, 1 IR_Soporte (GPIO 22), 2 Brazo_Online, 3 Brazo_Busy, 4 Brazo_Fault,
+                          5 Brazo_Done, 6 Broker_OK, 7 Brazo_Ready
+    palabras 0..7       : 0 Brazo_Heartbeat, 1 AcceptedCmd, 2 FaultCode, 3 ETA_ds, 4 Esp_Heartbeat,
+                          5 RSSI, 6 DoneCmd, 7 Brazo_NextAction
+  FC15 Coils (ordenes y telemetria del PLC)
+    banderas, bits 0..7 : 0 Cmd_Nuevo, 1 Abort, 2 Reset, 3 PLC_Run, 4 Paro_Activo, 5..7 reserva
+    palabras 0..11      : 0 Cmd_Id, 1 Accion, 2 CicloId, 3 ValidDs, 4 Carrera_x10, 5 Dosis_x10,
+                          6 PLC_Heartbeat, 7 PLC_Estado, 8 Alarmas, 9 Resultado, 10 DosisEst_x10, 11 Sesion
 
   ACCIONES (Cmd_Accion): 1 = fase 1 del brazo, 2 = fase 2, 3 = fase 3, 4 = confirmacion de que la
   dosificacion termino (el brazo NO se mueve), 5 = dosificacion con el motor local (NO va al brazo).
@@ -113,7 +116,8 @@ Cada 3 s el monitor serie (115200) imprime el estado y, para depurar la comunica
 enum { DI_RES0 = 0, DI_IR_SOP, DI_ONLINE, DI_BUSY, DI_FAULT, DI_DONE, DI_BROKER, DI_READY };
 enum { HR_ARM_HB = 0, HR_ACCEPTED, HR_FAULTCODE, HR_ETA, HR_ESP_HB, HR_RSSI, HR_DONECMD, HR_NEXT };
 enum { CO_NUEVO = 0, CO_ABORT, CO_RESET, CO_PLC_RUN, CO_PARO };
-const uint16_t CMD_BASE = 100;
+const uint16_t BITS_RD = 136;     // FC02: 8 banderas + 8 palabras
+const uint16_t BITS_WR = 200;     // FC15: 8 banderas + 12 palabras
 enum { C_ID = 0, C_ACCION, C_CICLO, C_VALID, C_CARRERA, C_DOSIS, C_PLC_HB, C_PLC_ESTADO,
        C_ALARMAS, C_RESULTADO, C_DOSIS_EST, C_SESION };
 
@@ -163,11 +167,19 @@ unsigned long plcHbChanged = 0;
 bool abortSentForFreeze = false;
 bool wifiWasConnected = false;
 
+// ---- palabras de 16 bits sobre bits Modbus
+void setStatusWord(uint8_t k, uint16_t v) {            // estado hacia CODESYS (FC02)
+  for (uint8_t i = 0; i < 16; i++) mb.Ists(8 + 16 * k + i, (v >> i) & 1);
+}
+uint16_t cmdWord(uint8_t k) {                          // ordenes desde CODESYS (FC15)
+  uint16_t v = 0;
+  for (uint8_t i = 0; i < 16; i++) if (mb.Coil(8 + 16 * k + i)) v |= (uint16_t)1 << i;
+  return v;
+}
+
 // ---- contadores de peticiones Modbus del maestro (diagnostico)
-volatile uint32_t cntRdDI = 0, cntRdHR = 0, cntWrHR = 0, cntWrCoil = 0;
+volatile uint32_t cntRdDI = 0, cntWrCoil = 0;
 uint16_t cbRdDI(TRegister* reg, uint16_t val)   { cntRdDI++;   return val; }
-uint16_t cbRdHR(TRegister* reg, uint16_t val)   { cntRdHR++;   return val; }
-uint16_t cbWrHR(TRegister* reg, uint16_t val)   { cntWrHR++;   return val; }
 uint16_t cbWrCoil(TRegister* reg, uint16_t val) { cntWrCoil++; return val; }
 
 // Tramas Modbus crudas recibidas (antes de procesarlas): unidad, funcion, origen
@@ -192,7 +204,7 @@ volatile uint32_t cntFc[32] = {0};
 volatile uint16_t lastWrFc = 0, lastWrAddr = 0, lastWrCount = 0;
 Modbus::ResultCode onMbRequest(Modbus::FunctionCode fc, const Modbus::RequestData data) {
   if ((uint8_t)fc < 32) cntFc[(uint8_t)fc]++;
-  if (fc == Modbus::FC_WRITE_REGS || fc == Modbus::FC_WRITE_COILS) {
+  if (fc == Modbus::FC_WRITE_COILS) {
     lastWrFc = (uint8_t)fc;
     lastWrAddr = data.reg.address;
     lastWrCount = data.regCount;
@@ -329,9 +341,9 @@ void rejectOrder(uint16_t id, const char* why) {
 }
 
 void handleNewOrder() {
-  uint16_t id     = mb.Hreg(CMD_BASE + C_ID);
-  uint16_t accion = mb.Hreg(CMD_BASE + C_ACCION);
-  uint16_t cycle  = mb.Hreg(CMD_BASE + C_CICLO);
+  uint16_t id     = cmdWord(C_ID);
+  uint16_t accion = cmdWord(C_ACCION);
+  uint16_t cycle  = cmdWord(C_CICLO);
   if (cycle != lastCycleSeen) {                // ciclo nuevo: el PLC reinicia sus IDs
     lastCycleSeen = cycle;
     lastCmdId = 0;
@@ -350,8 +362,8 @@ void handleNewOrder() {
   gwFault = false;
   gwFaultCode = 0;
   unsigned long now = millis();
-  uint16_t session = mb.Hreg(CMD_BASE + C_SESION);
-  uint16_t valid   = mb.Hreg(CMD_BASE + C_VALID);
+  uint16_t session = cmdWord(C_SESION);
+  uint16_t valid   = cmdWord(C_VALID);
   if (!session) session = 1;
   if (!cycle) cycle = 1;
   if (!valid) valid = 150;
@@ -422,14 +434,10 @@ void setup() {
   motorWrite(180);                     // empieza en 180 grados (como motor.ino)
   delay(1000);
 
-  mb.addIsts(0, false, 8);
-  mb.addHreg(0, 0, 8);
-  mb.addCoil(0, false, 8);
-  mb.addHreg(CMD_BASE, 0, 12);
-  mb.onGetIsts(0, cbRdDI, 8);
-  mb.onGetHreg(0, cbRdHR, 8);
-  mb.onSetHreg(CMD_BASE, cbWrHR, 12);
-  mb.onSetCoil(0, cbWrCoil, 8);
+  mb.addIsts(0, false, BITS_RD);
+  mb.addCoil(0, false, BITS_WR);
+  mb.onGetIsts(0, cbRdDI, BITS_RD);
+  mb.onSetCoil(0, cbWrCoil, BITS_WR);
   mb.onRequest(onMbRequest);
   mb.onRaw(onMbRaw);
   mb.onConnect(onMbConnect);
@@ -547,14 +555,14 @@ void loop() {
   mb.Ists(DI_READY, readyOut);
 
   // ---- registros de estado hacia CODESYS
-  mb.Hreg(HR_ARM_HB, armHb);
-  mb.Hreg(HR_ACCEPTED, accepted);
-  mb.Hreg(HR_FAULTCODE, motorFault ? motorFaultCode : (gwFault ? gwFaultCode : armFaultCode));
-  mb.Hreg(HR_ETA, armEta);
-  mb.Hreg(HR_ESP_HB, espHb);
-  mb.Hreg(HR_RSSI, WiFi.status() == WL_CONNECTED ? (uint16_t)abs(WiFi.RSSI()) : 0);
-  mb.Hreg(HR_DONECMD, doneId);
-  mb.Hreg(HR_NEXT, nextOut);
+  setStatusWord(HR_ARM_HB, armHb);
+  setStatusWord(HR_ACCEPTED, accepted);
+  setStatusWord(HR_FAULTCODE, motorFault ? motorFaultCode : (gwFault ? gwFaultCode : armFaultCode));
+  setStatusWord(HR_ETA, armEta);
+  setStatusWord(HR_ESP_HB, espHb);
+  setStatusWord(HR_RSSI, WiFi.status() == WL_CONNECTED ? (uint16_t)abs(WiFi.RSSI()) : 0);
+  setStatusWord(HR_DONECMD, doneId);
+  setStatusWord(HR_NEXT, nextOut);
 
   // ---- ordenes del PLC
   bool nuevo = mb.Coil(CO_NUEVO);
@@ -587,7 +595,7 @@ void loop() {
   prevNuevo = nuevo; prevAbort = abortC; prevReset = resetC;
 
   // ---- vigilancia del latido del PLC: si se congela con el brazo ocupado, abortar
-  uint16_t plcHb = mb.Hreg(CMD_BASE + C_PLC_HB);
+  uint16_t plcHb = cmdWord(C_PLC_HB);
   if (plcHb != plcHbPrev) { plcHbPrev = plcHb; plcHbChanged = now; abortSentForFreeze = false; }
   if ((armBusy || motorBusy) && (now - plcHbChanged) > 5000 && !abortSentForFreeze) {
     abortSentForFreeze = true;
@@ -606,8 +614,8 @@ void loop() {
     char js[220];
     snprintf(js, sizeof(js),
              "{\"estado\":%u,\"ciclo\":%u,\"sesion\":%u,\"alarmas\":%u,\"resultado\":%u,\"dosis_est_x10\":%u,\"ir_est\":%d,\"ir_sop\":%d,\"rssi\":%d}",
-             mb.Hreg(CMD_BASE + C_PLC_ESTADO), mb.Hreg(CMD_BASE + C_CICLO), mb.Hreg(CMD_BASE + C_SESION),
-             mb.Hreg(CMD_BASE + C_ALARMAS), mb.Hreg(CMD_BASE + C_RESULTADO), mb.Hreg(CMD_BASE + C_DOSIS_EST),
+             cmdWord(C_PLC_ESTADO), cmdWord(C_CICLO), cmdWord(C_SESION),
+             cmdWord(C_ALARMAS), cmdWord(C_RESULTADO), cmdWord(C_DOSIS_EST),
              0, irRead(PIN_IR_SOPORTE), WiFi.RSSI());
     mqtt.publish(T_TELE, js);
   }
@@ -615,20 +623,20 @@ void loop() {
   // ---- registro por serie
   if (now - tLog >= 3000) {
     tLog = now;
-    Serial.printf("[MB] lecturas DI=%lu HR=%lu | escrituras HR=%lu coil=%lu\n",
-                  (unsigned long)cntRdDI, (unsigned long)cntRdHR, (unsigned long)cntWrHR, (unsigned long)cntWrCoil);
+    Serial.printf("[MB] bits leidos (callbacks) DI=%lu | bits escritos coil=%lu\n",
+                  (unsigned long)cntRdDI, (unsigned long)cntWrCoil);
     Serial.printf("[CONN] conexiones=%lu (ultima %s hace %lus) | desconexiones=%lu (ultima %s hace %lus)\n",
                   (unsigned long)connCnt, IPAddress(lastConnIp).toString().c_str(), (unsigned long)((millis() - lastConnMs) / 1000),
                   (unsigned long)discCnt, IPAddress(lastDiscIp).toString().c_str(), (unsigned long)((millis() - lastDiscMs) / 1000));
     Serial.printf("[RAW] tramas=%lu | ultima: unit=%u fc=%u tid=%u desde %s\n", (unsigned long)rawCnt,
                   rawLastUnit, rawLastFc, rawLastTid, IPAddress(rawLastIp).toString().c_str());
-    Serial.printf("[FC] FC2=%lu FC3=%lu FC15=%lu FC16=%lu | ultima escritura: FC%u dir=%u cant=%u\n",
-                  (unsigned long)cntFc[2], (unsigned long)cntFc[3], (unsigned long)cntFc[15], (unsigned long)cntFc[16],
+    Serial.printf("[FC] FC2=%lu FC15=%lu | ultima escritura: FC%u dir=%u cant=%u\n",
+                  (unsigned long)cntFc[2], (unsigned long)cntFc[15],
                   lastWrFc, lastWrAddr, lastWrCount);
     Serial.printf("[ARM] online=%d ready=%d next=%u token=%lu\n", online, readyOut, nextOut, (unsigned long)armToken);
     Serial.printf("[%lus] IR sop=%d | online=%d busy=%d | PLC estado=%u hb=%u | ESP hb=%u | WiFi=%s\n",
                   now / 1000, irRead(PIN_IR_SOPORTE), online, busy,
-                  mb.Hreg(CMD_BASE + C_PLC_ESTADO), plcHb, espHb,
+                  cmdWord(C_PLC_ESTADO), plcHb, espHb,
                   WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString().c_str() : "sin conexion");
   }
   delay(5);

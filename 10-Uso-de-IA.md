@@ -37,7 +37,7 @@ Instrucciones principales, transcritas de la sesión de trabajo:
 | Resultado de la IA | Validación realizada |
 |---|---|
 | Código ST del PLC | Compilado en CODESYS V3.5 SP22 P3 (0 errores, 0 advertencias) |
-| Configuración Modbus | Importada y reexportada por CODESYS sin errores; los 4 canales y las 36 variables quedan mapeados |
+| Configuración Modbus | Importada y reexportada por CODESYS sin errores; probada en el runtime con un servidor Modbus de prueba (dos canales por bits) |
 | HMI | Importada y compilada; la revisión visual y el uso con el runtime los hace el equipo |
 | Referencias bibliográficas | Datos (autores, revista, año, volumen) contrastados con los registros de Crossref de cada DOI |
 | Datos de la empresa y del proceso | Tomados del primer documento del equipo |

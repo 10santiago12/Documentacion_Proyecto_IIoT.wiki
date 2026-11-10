@@ -15,9 +15,11 @@ Este es el **contrato** entre el PLC y el firmware. Está generado desde el mism
 | Red | Hotspot `Celular` (el PC y el ESP32 deben estar en la misma red) |
 
 
-### Canal `Sensores_y_Estado` — FC02 Read Discrete Inputs, dirección 0, longitud 8
+### Canal de lectura `Sensores_y_Estado` — FC02 Read Discrete Inputs, dirección 0, 136 bits (17 bytes)
 
-| Dirección | Variable CODESYS | Descripción |
+**Banderas**
+
+| Bit | Variable CODESYS | Descripción |
 |---:|---|---|
 | 0 | `Mb_Reserva_DI0` | Reservado. |
 | 1 | `Mb_IR_Soporte` | IR del soporte de dosificación (GPIO 22). 1 = tubo presente (el ESP32 entrega la lógica ya normalizada). |
@@ -28,24 +30,26 @@ Este es el **contrato** entre el PLC y el firmware. Está generado desde el mism
 | 6 | `Mb_Broker_OK` | El ESP32 de proceso está conectado al broker MQTT. |
 | 7 | `Mb_Brazo_Ready` | Brazo habilitado en local (`ready` del firmware del brazo); solo es válido si su estado es reciente. |
 
-### Canal `Estado_Brazo` — FC03 Read Holding Registers, dirección 0, longitud 8
+**Palabras de 16 bits**
 
-| Dirección | Variable CODESYS | Descripción |
+| Palabra | Bits | Variable CODESYS | Descripción |
+|---:|---|---|---|
+| 0 | 8–23 | `Mb_Brazo_Heartbeat` | Contador de latido del brazo (debe cambiar < 3 s). |
+| 1 | 24–39 | `Mb_Brazo_AcceptedCmd` | ID de la última orden aceptada (aceptar ≠ ejecutar). |
+| 2 | 40–55 | `Mb_Brazo_FaultCode` | Código de fallo del brazo (0 = sin fallo). |
+| 3 | 56–71 | `Mb_Brazo_ETA_ds` | Tiempo estimado restante de la acción, en 0,1 s. |
+| 4 | 72–87 | `Mb_Esp_Heartbeat` | Contador de latido del ESP32 de proceso (debe cambiar < 3 s). |
+| 5 | 88–103 | `Mb_Esp_RSSI` | RSSI WiFi del ESP32 de proceso (valor absoluto, dBm). |
+| 6 | 104–119 | `Mb_Brazo_DoneCmd` | ID de la última orden **terminada** (informado por el brazo). |
+| 7 | 120–135 | `Mb_Brazo_NextAction` | Siguiente acción que acepta el brazo (1, 2, 4, 3); 0 = ciclo terminado. |
+
+### Canal de escritura `Comandos` — FC15 Write Multiple Coils, dirección 0, 200 bits (25 bytes)
+
+**Banderas**
+
+| Bit | Variable CODESYS | Descripción |
 |---:|---|---|
-| 0 | `Mb_Brazo_Heartbeat` | Contador de latido del brazo (debe cambiar < 3 s). |
-| 1 | `Mb_Brazo_AcceptedCmd` | ID de la última orden aceptada (aceptar ≠ ejecutar). |
-| 2 | `Mb_Brazo_FaultCode` | Código de fallo del brazo (0 = sin fallo). |
-| 3 | `Mb_Brazo_ETA_ds` | Tiempo estimado restante de la acción, en 0,1 s. |
-| 4 | `Mb_Esp_Heartbeat` | Contador de latido del ESP32 de proceso (debe cambiar < 3 s). |
-| 5 | `Mb_Esp_RSSI` | RSSI WiFi del ESP32 de proceso (valor absoluto, dBm). |
-| 6 | `Mb_Brazo_DoneCmd` | ID de la última orden **terminada** (informado por el brazo). |
-| 7 | `Mb_Brazo_NextAction` | Siguiente acción que acepta el brazo (1, 2, 4, 3); 0 = ciclo terminado. |
-
-### Canal `Comandos_Bits` — FC15 Write Multiple Coils, dirección 0, longitud 8
-
-| Dirección | Variable CODESYS | Descripción |
-|---:|---|---|
-| 0 | `Mb_Cmd_Nuevo` | Strobe: hay una orden nueva en los registros 100-111. Flanco ascendente = leer. |
+| 0 | `Mb_Cmd_Nuevo` | Strobe: hay una orden nueva en las palabras 0–5 del canal de escritura. Flanco ascendente = leer. |
 | 1 | `Mb_Cmd_Abort` | Nivel: abortar/detener la orden en curso (FALLO o PARO en el PLC). |
 | 2 | `Mb_Cmd_Reset` | Pulso de 1 s: reiniciar el fallo del brazo tras REARMAR. |
 | 3 | `Mb_PLC_Run` | El PLC está ejecutando. |
@@ -54,32 +58,33 @@ Este es el **contrato** entre el PLC y el firmware. Está generado desde el mism
 | 6 | `Mb_Reserva_C6` | Reservado. |
 | 7 | `Mb_Reserva_C7` | Reservado. |
 
-### Canal `Comando_Registros` — FC16 Write Multiple Registers, dirección 100, longitud 12
+**Palabras de 16 bits**
 
-| Dirección | Variable CODESYS | Descripción |
-|---:|---|---|
-| 100 | `Mb_Cmd_Id` | ID único de la orden (1..65535, nunca 0). |
-| 101 | `Mb_Cmd_Accion` | Acción: 1 fase 1 del brazo, 2 fase 2, 3 fase 3, 4 confirmación de dosificación (el brazo no se mueve), 5 dosificación con el motor local. |
-| 102 | `Mb_Cmd_CicloId` | ID de ciclo (16 bits bajos). |
-| 103 | `Mb_Cmd_ValidDs` | Validez de la orden en 0,1 s: el brazo descarta órdenes vencidas. |
-| 104 | `Mb_Cmd_Carrera_x10` | Carrera del émbolo en mm × 10 (solo DOSIFICAR; informativa, el motor hace un barrido fijo). |
-| 105 | `Mb_Cmd_Dosis_x10` | Dosis consigna en mL × 10 (informativa). |
-| 106 | `Mb_PLC_Heartbeat` | Latido del PLC cada 0,5 s (el ESP32 detiene el brazo si se congela). |
-| 107 | `Mb_PLC_Estado` | Código de estado (0, 10, 20 … 900, 910). |
-| 108 | `Mb_PLC_Alarmas` | Bits: 0 com ESP, 1 com brazo, 2 fallo, 3 paro, 4 dosis no verificada, 5 dos tubos, 6 fallo brazo. |
-| 109 | `Mb_PLC_Resultado` | 0 ninguno, 1 aceptado, 2 rechazado, 3 no verificado, 4 abortado. |
-| 110 | `Mb_PLC_DosisEst_x10` | Dosis estimada por el modelo, mL × 10. |
-| 111 | `Mb_PLC_Sesion` | ID de sesión del PLC (cambia en cada arranque). |
+| Palabra | Bits | Variable CODESYS | Descripción |
+|---:|---|---|---|
+| 0 | 8–23 | `Mb_Cmd_Id` | ID único de la orden (1..65535, nunca 0). |
+| 1 | 24–39 | `Mb_Cmd_Accion` | Acción: 1 fase 1 del brazo, 2 fase 2, 3 fase 3, 4 confirmación de dosificación (el brazo no se mueve), 5 dosificación con el motor local. |
+| 2 | 40–55 | `Mb_Cmd_CicloId` | ID de ciclo (16 bits bajos). |
+| 3 | 56–71 | `Mb_Cmd_ValidDs` | Validez de la orden en 0,1 s: el brazo descarta órdenes vencidas. |
+| 4 | 72–87 | `Mb_Cmd_Carrera_x10` | Carrera del émbolo en mm × 10 (solo DOSIFICAR; informativa, el motor hace un barrido fijo). |
+| 5 | 88–103 | `Mb_Cmd_Dosis_x10` | Dosis consigna en mL × 10 (informativa). |
+| 6 | 104–119 | `Mb_PLC_Heartbeat` | Latido del PLC cada 0,5 s (el ESP32 detiene el brazo si se congela). |
+| 7 | 120–135 | `Mb_PLC_Estado` | Código de estado (0, 10, 20 … 900, 910). |
+| 8 | 136–151 | `Mb_PLC_Alarmas` | Bits: 0 com ESP, 1 com brazo, 2 fallo, 3 paro, 4 dosis no verificada, 5 dos tubos, 6 fallo brazo. |
+| 9 | 152–167 | `Mb_PLC_Resultado` | 0 ninguno, 1 aceptado, 2 rechazado, 3 no verificado, 4 abortado. |
+| 10 | 168–183 | `Mb_PLC_DosisEst_x10` | Dosis estimada por el modelo, mL × 10. |
+| 11 | 184–199 | `Mb_PLC_Sesion` | ID de sesión del PLC (cambia en cada arranque). |
 
 
 ### Notas para el firmware
 
-* Los bits de los canales 1 y 3 van empaquetados: dirección 0 = bit 0 del primer byte, etc.
+* Hay **dos canales**: lectura FC02 de 136 bits y escritura FC15 de 200 bits. Un valor de 16 bits son 16 bits consecutivos, bit menos significativo primero (little-endian); la palabra *k* empieza en el bit 8 + 16·*k*. En CODESYS cada byte del canal se mapea a una variable `BYTE` y los programas `PRG_MbIn` y `PRG_MbOut` (generados) lo convierten a las variables lógicas.
+* **Por qué solo bits:** con un servidor Modbus de prueba, el maestro de CODESYS ejecutó de forma fiable los canales de entradas y de coils (FC02 y FC15), mientras que el canal de lectura de registros (FC03) no llegó a enviar ninguna petición e impidió ejecutar los canales que le seguían. Por eso no se usan registros (FC03/FC16).
 * La entrada IR (dirección 1) se entrega **ya normalizada** (1 = tubo presente); la dirección 0 queda en 0 (sin sensor en el estandarte). Si el FC-51 es activo en LOW, invertir en el firmware o con `Cfg_IR_Sop_Inv` en CODESYS.
 * **La acción 5 (DOSIFICAR) la ejecuta el propio ESP32 de proceso con el motor del GPIO 18**, no se reenvía al brazo: barrido de 180° a 0°, pausa de 500 ms y regreso a 180°, un grado cada 15 ms, sin bloquear Modbus. Solo arranca si el IR del GPIO 22 detecta el tubo; si no, responde fallo 20 (`FaultCode`). `Brazo_Busy` y `DoneCmd` reflejan al motor mientras dura.
 * Los **latidos** (`Mb_Esp_Heartbeat`, `Mb_Brazo_Heartbeat`) deben cambiar al menos cada ~1 s. El PLC declara comunicación perdida si no cambian en 3 s (`Cfg_T_Comm`).
-* El PLC escribe primero los registros 100-111 y **400 ms después** sube `Mb_Cmd_Nuevo`. El firmware debe actuar en el **flanco ascendente** de `Mb_Cmd_Nuevo` y responder con `Mb_Brazo_AcceptedCmd = Mb_Cmd_Id`.
-* `Mb_Brazo_Ready` (DI 7) y `Mb_Brazo_NextAction` (HR 7) reflejan el estado del brazo. El PLC no inicia un ciclo si el brazo no está habilitado ni en la fase 1.
+* El PLC escribe primero las palabras 0–5 de la orden y **400 ms después** sube `Mb_Cmd_Nuevo`. El firmware debe actuar en el **flanco ascendente** de `Mb_Cmd_Nuevo` y responder con `Mb_Brazo_AcceptedCmd = Mb_Cmd_Id`.
+* `Mb_Brazo_Ready` (bit 7 de las banderas de lectura) y `Mb_Brazo_NextAction` (palabra 7) reflejan el estado del brazo. El PLC no inicia un ciclo si el brazo no está habilitado ni en la fase 1.
 * Este ESP32 solo reenvía una orden al brazo si su estado es reciente (≤ 2 s), `ready = 1`, `busy = 0`, `fault = 0` y la acción coincide con `next_action`; si no, la rechaza y marca fallo con código 21. No reenvía la orden 5.
 * Al empezar un ciclo el PLC reinicia sus IDs de orden en 1; el ESP32 lo detecta por el cambio de `Cmd_CicloId`.
 * Si `Mb_PLC_Heartbeat` se congela o `Mb_Cmd_Abort = 1`, el brazo debe detener el avance de la secuencia. **El paro físico seguro aún no está verificado** (ver página 9).
@@ -93,17 +98,17 @@ sequenceDiagram
   participant EB as ESP32 brazo
   EB-->>EP: MQTT brazo/estado (ready, next_action, token) cada 500 ms
   EP->>EB: MQTT proceso/heartbeat {token} cada 500 ms
-  PLC->>EP: FC16: Cmd_Id, Accion, Ciclo, ValidDs, Carrera, Dosis
+  PLC->>EP: FC15: palabras de la orden (Cmd_Id, Accion, Ciclo, ValidDs, Carrera, Dosis)
   Note over PLC: espera 400 ms
   PLC->>EP: FC15: Cmd_Nuevo = 1
   Note over EP: valida estado reciente, ready, busy, fault y next_action
   EP->>EB: MQTT brazo/cmd (JSON con token vigente)
   EB-->>EP: MQTT brazo/estado (accepted_cmd)
-  EP-->>PLC: FC03: AcceptedCmd = Cmd_Id
+  EP-->>PLC: FC02: AcceptedCmd = Cmd_Id
   PLC->>EP: FC15: Cmd_Nuevo = 0
   EB-->>EP: MQTT brazo/estado (busy, eta)
   EB-->>EP: MQTT brazo/estado (done_cmd = Cmd_Id, busy = 0)
-  EP-->>PLC: FC03: DoneCmd = Cmd_Id, Busy = 0
+  EP-->>PLC: FC02: DoneCmd = Cmd_Id, Busy = 0
   Note over PLC: acción terminada → verificar con IR
 ```
 

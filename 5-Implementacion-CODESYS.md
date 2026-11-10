@@ -13,12 +13,12 @@ Proyecto: `codesys/Brazo_Dosificacion.project` (CODESYS V3.5 SP22 Patch 3, runti
 | Globales | `GVL_Proceso` | Estado interno para HMI y gemelo |
 | Globales | `GVL_Persist` | Contadores y muestras de calibración (retentivas) |
 | Funciones | `FB_IRFilter`, `FB_Vigilante`, `FB_Regresion`, `FUN_TxtFallo`, `FUN_PushEvt` | Filtro IR, vigilante de latido, IA, textos, registro |
-| Programas | `PRG_HmiAjustes`, `PRG_Sim`, `PRG_ComIn`, `PRG_Estados`, `PRG_Comando`, `PRG_ComOut`, `PRG_Gemelo`, `PRG_Registro` | Lógica |
+| Programas | `PRG_MbIn`, `PRG_HmiAjustes`, `PRG_Sim`, `PRG_ComIn`, `PRG_Estados`, `PRG_Comando`, `PRG_ComOut`, `PRG_Gemelo`, `PRG_Registro`, `PRG_MbOut` | Lógica (`PRG_MbIn` y `PRG_MbOut` desempaquetan y empaquetan los bytes Modbus) |
 | — | `PLC_PRG` | Llama a los programas en orden |
 | — | `Visualization` | HMI y gemelo |
-| Device | `Ethernet` → `Modbus_TCP_Master` → `Modbus_TCP_Slave` | Configuración Modbus (4 canales) |
+| Device | `Ethernet` → `Modbus_TCP_Master` → `Modbus_TCP_Slave` | Configuración Modbus (2 canales: FC02 y FC15) |
 
-Orden de ejecución por ciclo: `HmiAjustes → Sim → ComIn → Estados → Comando → ComOut → Gemelo → Registro`.
+Orden de ejecución por ciclo: `MbIn → HmiAjustes → Sim → ComIn → Estados → Comando → ComOut → Gemelo → Registro → MbOut`.
 
 ## 5.2 Cómo abrirlo y ejecutarlo
 
