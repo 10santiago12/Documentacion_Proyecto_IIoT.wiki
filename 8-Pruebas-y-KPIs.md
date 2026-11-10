@@ -57,8 +57,8 @@
 
 | KPI | Definición | Meta | Medido |
 |---|---|---|---|
-| Éxito de ciclo | Ciclos completos / iniciados | ≥ 90 % | 5 secuencias completas en 8 inicios registrados; los otros 3 se interrumpieron con un abort |
+| Éxito de ciclo | Ciclos completos / iniciados | ≥ 90 % | 5 secuencias completas en 8 inicios registrados; las 3 interrumpidas fueron por desconexión del brazo o pérdida de conexión (el PLC abortó como está diseñado) y las últimas ejecuciones salieron exitosas |
 | Error de dosis | \|V_medido − V_consigna\| / V_consigna | ≤ 5 % | en calibración |
 | Latencia de orden | Orden → `AcceptedCmd` | < 1 s | **< 1 s** en las órdenes 1 y 2 (resolución del registro: 1 s) |
-| Detección de fallos | Fallos inyectados detectados / inyectados | 100 % | parcial: abort por latido del PLC detenido y rearme verificados; el resto, en curso |
+| Detección de fallos | Fallos inyectados detectados / inyectados | 100 % | verificado con el banco real: pérdida de conexión o desconexión del brazo y latido del PLC detenido provocan abort y fallo, sin movimientos descontrolados, y el rearme local funciona; las demás pruebas de fallo siguen en curso |
 | Duración de ciclo | Tiempo de INICIAR a COMPLETO | informativo | fase 1 ≈ 16 s, fase 2 ≈ 5 s, fase 3 ≈ 14 s; entre la fase 2 y la orden 4 (alineación, espera previa, motor y goteo) ≈ 33 s; desde la orden 1 hasta el fin de la fase 3 ≈ 70 s |
