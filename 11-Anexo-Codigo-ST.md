@@ -1052,7 +1052,7 @@ ST_DOSIFICAR:
             Fallo_Cod := 2;
             eEstado := ST_FALLO;
         ELSE
-            // el IR (pin 22) detecta el tubo: se espera Cfg_T_PreMotor (3 s) y se activa el motor
+            // el IR (pin 22) detecta el tubo: se espera Cfg_T_PreMotor (8 s) y se activa el motor
             tPreMotor(IN := TRUE, PT := Cfg_T_PreMotor);
             IF tPreMotor.Q THEN
                 tPreMotor(IN := FALSE);
