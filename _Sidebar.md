@@ -1,0 +1,17 @@
+**[Inicio](Home)**
+
+1. [Contexto y requisitos](1-Contexto-y-Requisitos)
+2. [Arquitectura ISO 23247](2-Arquitectura-ISO-23247)
+3. [Comunicaciones: Modbus TCP y MQTT](3-Comunicaciones-Modbus-y-MQTT)
+4. [Máquina de estados](4-Maquina-de-Estados)
+5. [Implementación en CODESYS](5-Implementacion-CODESYS)
+6. [HMI y gemelo digital](6-HMI-y-Gemelo-Digital)
+7. [IA: regresión lineal](7-IA-Regresion-Lineal)
+8. [Pruebas y KPIs](8-Pruebas-y-KPIs)
+9. [Limitaciones y trabajo futuro](9-Limitaciones-y-Trabajo-Futuro)
+10. [Uso de IA en el proyecto](10-Uso-de-IA)
+11. [Anexo: código ST](11-Anexo-Codigo-ST)
+12. [Referencias](12-Referencias)
+13. [Anexo: montaje y esquemas](13-Anexo-Montaje-y-Esquemas)
+14. [Firmware del ESP32 de proceso](14-Firmware-ESP32-Proceso)
+15. [Firmware del brazo](15-Firmware-Brazo)
